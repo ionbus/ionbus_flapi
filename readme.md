@@ -9,6 +9,23 @@ human-facing webpages and JSON APIs. It supports Flask and FastAPI backends.
 pip install ionbus_flapi
 ```
 
+### Pixi Development Environment
+
+Create the Python 3.12 development environment from a Windows Command Prompt:
+
+```cmd
+setup-new-pixi-env.bat flapi_312 "python=3.12" ionbus::ionbus-utils matplotlib a2wsgi "fastapi>=0.100.0" flask uvicorn waitress pandas plotly dash markdown pyyaml python-multipart pydantic-settings starlette
+```
+
+`ionbus-utils` is installed from the `ionbus` Conda channel by using Pixi's
+channel-qualified `ionbus::ionbus-utils` package name. `matplotlib` and the
+remaining dependencies are installed from the Pixi project's configured
+default channel (normally `conda-forge`).
+
+Flapi requires FastAPI 0.100.0 or newer. FastAPI uses Starlette internally;
+Flapi uses `a2wsgi` to mount Dash's WSGI application in the FastAPI ASGI
+application without relying on Starlette's deprecated `WSGIMiddleware`.
+
 ## Quick Start
 
 ### 1. Create a Config File
