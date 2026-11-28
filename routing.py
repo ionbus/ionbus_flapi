@@ -11,8 +11,8 @@ import urllib.parse
 from abc import abstractmethod
 from typing import TYPE_CHECKING, Any, Callable, ClassVar
 
+from a2wsgi import WSGIMiddleware
 from dash import Dash
-from fastapi.middleware.wsgi import WSGIMiddleware
 
 from ionbus_utils.exceptions import exception_to_string
 from ionbus_utils.logging_utils import logger

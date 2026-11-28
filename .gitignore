@@ -12,6 +12,7 @@ __pycache__
 *.txt 
 *bak 
 *.whl
+!requirements.txt
 .vscode
 log 
 *.egg-info/

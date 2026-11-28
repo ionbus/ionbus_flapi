@@ -189,6 +189,14 @@ For matplotlib or other images:
 import base64
 from io import BytesIO
 
+import matplotlib
+
+# Select a non-interactive backend before importing pyplot. Web endpoints do
+# not have a GUI event loop, and a GUI backend may terminate the server.
+matplotlib.use("Agg")
+
+import matplotlib.pyplot as plt
+
 # Create matplotlib figure
 fig, ax = plt.subplots()
 ax.plot(data)
@@ -198,6 +206,7 @@ buf = BytesIO()
 fig.savefig(buf, format="png")
 buf.seek(0)
 encoded = base64.b64encode(buf.read()).decode("utf-8")
+plt.close(fig)
 
 ImageComponent(encoded_image=encoded, image_type="png")
 ```

@@ -25,6 +25,9 @@ default channel (normally `conda-forge`).
 Flapi requires FastAPI 0.100.0 or newer. FastAPI uses Starlette internally;
 Flapi uses `a2wsgi` to mount Dash's WSGI application in the FastAPI ASGI
 application without relying on Starlette's deprecated `WSGIMiddleware`.
+`a2wsgi` is included as a runtime dependency in both the pip package and the
+Conda recipe. The Pixi command above lists it explicitly for development from
+source.
 
 ## Quick Start
 
