@@ -22,11 +22,15 @@ class InitializationError(FlapiError):
         cls, extra: str, error: ImportError
     ) -> InitializationError:
         """Explain how to install a missing backend or Dash integration."""
+        package = {
+            "flask,dash": "ionbus-flapi-flask-dash",
+            "dash": "ionbus-flapi-all",
+        }.get(extra, f"ionbus-flapi-{extra}")
         return cls(
             f"Cannot load {extra!r} dependencies ({error}). "
             f'Use pip install "ionbus-flapi[{extra}]", '
-            "conda install -c ionbus -c conda-forge ionbus-flapi-all, "
-            "or pixi add ionbus::ionbus-flapi-all."
+            f"conda install -c ionbus -c conda-forge {package}, "
+            f"or pixi add ionbus::{package}."
         )
 
 

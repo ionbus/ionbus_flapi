@@ -1,0 +1,18 @@
+"""Smoke-test installed Conda packages in conda-build's test environments."""
+
+import sys
+from importlib.util import find_spec
+
+from ionbus_flapi import get_flapi, initialize
+
+backend, package = sys.argv[1:]
+initialize({"app_type": backend})
+assert get_flapi().server_type().lower() == backend
+if package != "all":
+    other = "fastapi" if backend == "flask" else "flask"
+    assert find_spec(other) is None, f"Unexpected {other} in {package}"
+if package in {"all", "flask-dash"}:
+    assert get_flapi().supports_dash
+else:
+    assert find_spec("dash") is None
+    assert not get_flapi().supports_dash

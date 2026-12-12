@@ -7,8 +7,15 @@
 The base `ionbus-flapi` package no longer installs Flask, FastAPI, Dash or
 their server dependencies. To keep both servers and Dash, use
 `ionbus-flapi-all` with Conda or Pixi, or `ionbus-flapi[all]` with pip.
-For one server, follow the [installation guide](readme.md#installation).
+For one server, install `ionbus-flapi-flask` or `ionbus-flapi-fastapi`
+with Conda or Pixi. These correspond to the pip extras `[flask]` and
+`[fastapi]`. See the [installation guide](readme.md#installation).
 The YAML `app_type` setting still defaults to `flask`.
+
+### Added
+
+`ionbus-flapi-flask-dash` installs Flask, Waitress and Dash without FastAPI.
+The matching pip command is `pip install "ionbus-flapi[flask,dash]"`.
 
 ### Fixes
 

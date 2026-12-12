@@ -120,38 +120,8 @@ get_conda_build_exe() {
   exit 1
 }
 
-get_anaconda_exe() {
-  local anaconda_exe
-
-  anaconda_exe="$("$RUN_ENV" "$ENV_NAME" which anaconda 2>/dev/null || true)"
-  if [[ -n "$anaconda_exe" ]]; then
-    printf '%s\n' "$anaconda_exe"
-    return 0
-  fi
-  if command -v anaconda >/dev/null 2>&1; then
-    printf '%s\n' "anaconda"
-    return 0
-  fi
-  echo "ERROR: anaconda-client is not available in $ENV_NAME and anaconda is not on PATH"
-  exit 1
-}
-
-verify_conda_artifacts() {
-  local package path
-  CONDA_ARTIFACTS=()
-  for package in ionbus-flapi ionbus-flapi-all; do
-    local matches=()
-    for path in "$CONDA_BLD_DIR/noarch/$package-$RELEASE_TAG-"*.{conda,tar.bz2}; do
-      if [[ -f "$path" ]]; then
-        matches+=("$path")
-      fi
-    done
-    if [[ ${#matches[@]} -ne 1 ]]; then
-      echo "ERROR: expected one $package artifact for $RELEASE_TAG in $CONDA_BLD_DIR/noarch" >&2
-      exit 1
-    fi
-    CONDA_ARTIFACTS+=("${matches[0]}")
-  done
+conda_artifacts() {
+  CONDA_BLD_DIR="$CONDA_BLD_DIR" "$RUN_ENV" "$ENV_NAME" python scripts/conda_artifacts.py "$@"
 }
 
 get_next_tag_name() {
@@ -321,8 +291,7 @@ build_conda_artifacts() {
   else
     "$conda_build_exe" conda-recipe -c ionbus -c conda-forge --croot "$CONDA_BLD_DIR"
   fi
-  verify_conda_artifacts
-  printf 'Built conda artifact: %s\n' "${CONDA_ARTIFACTS[@]}"
+  conda_artifacts
 }
 
 send_pip_artifacts() {
@@ -337,14 +306,12 @@ send_pip_artifacts() {
 }
 
 send_conda_artifacts() {
-  local tag anaconda_exe
+  local tag
 
   ensure_release_context
   tag="$RELEASE_TAG"
   verify_dist_artifacts "$tag"
-  verify_conda_artifacts
-  anaconda_exe="$(get_anaconda_exe)"
-  "$anaconda_exe" -s anaconda.org upload -u ionbus "${CONDA_ARTIFACTS[@]}"
+  conda_artifacts --upload
 }
 
 build_release() {

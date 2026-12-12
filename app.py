@@ -125,10 +125,10 @@ class FlaskFlapiApp(FlapiApp):
     @property
     def supports_dash(self) -> bool:
         try:
-            from dash import Dash
+            from dash import Dash  # noqa: F401
         except ImportError:
             return False
-        return Dash is not None
+        return True
 
     def serve(self) -> None:
         """Begin serving this application."""
@@ -183,11 +183,11 @@ class FastAPIFlapiApp(FlapiApp):
     @property
     def supports_dash(self) -> bool:
         try:
-            from a2wsgi import WSGIMiddleware
-            from dash import Dash
+            from a2wsgi import WSGIMiddleware  # noqa: F401
+            from dash import Dash  # noqa: F401
         except ImportError:
             return False
-        return Dash is not None and WSGIMiddleware is not None
+        return True
 
     def serve(self) -> None:
         """Begin serving this application."""
@@ -372,16 +372,15 @@ def get_flapi() -> FlapiApp:
 def _check_multipart() -> None:
     """Require python-multipart, including its legacy import path."""
     try:
-        from python_multipart.multipart import parse_options_header
+        from python_multipart.multipart import (
+            parse_options_header,  # noqa: F401
+        )
     except ImportError:
         # The unrelated multipart distribution lacks this submodule.
         try:
-            from multipart.multipart import parse_options_header
+            from multipart.multipart import parse_options_header  # noqa: F401
         except ImportError as exc:
             raise ImportError("FastAPI requires python-multipart") from exc
-
-    if not callable(parse_options_header):
-        raise ImportError("Invalid python-multipart parser")
 
 
 def initialize(config: str | dict) -> None:

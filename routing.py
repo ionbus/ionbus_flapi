@@ -292,7 +292,7 @@ class FlaskRoutingProvider(RoutingProvider):
         try:
             from dash import Dash
         except ImportError as exc:
-            raise InitializationError.dependency("dash", exc) from exc
+            raise InitializationError.dependency("flask,dash", exc) from exc
 
         if external_stylesheets is None:
             external_stylesheets = [prepare_url("/static/base.css")]
@@ -596,7 +596,7 @@ def get_url_dict() -> dict:
 
 
 def initialize_routing(flapi_app: FlapiApp) -> None:
-    """Initialize module from FlapiApp. Must be called before using routing."""
+    """Initialize routing before registering endpoints."""
     global ROUTING_PROVIDER, FLAPI_APP  # noqa: PLW0603
     ROUTING_PROVIDER = RoutingProvider.create(get_config("app_type"))
     FLAPI_APP = flapi_app

@@ -11,36 +11,41 @@ previous set of servers and Dash, replace `ionbus-flapi` with
 `ionbus-flapi-all` for Conda or Pixi, or `ionbus-flapi[all]` for pip.
 Existing environments may still have previously installed servers.
 
-To install all supported servers and Dash, choose one of these commands.
+Choose one package. Each backend package installs the matching Flapi core
+and its server dependencies automatically. Set `app_type` in YAML to select
+the server at startup. It defaults to `flask`. The core package can use
+servers you installed separately. Before calling `initialize()`, install
+the selected server and its dependencies.
+
+| YAML `app_type` | Conda or Pixi package | pip package | Included servers and integrations |
+| --- | --- | --- | --- |
+| — (no server included) | `ionbus-flapi` | `ionbus-flapi` | Shared dependencies only |
+| `flask` | `ionbus-flapi-flask` | `ionbus-flapi[flask]` | Flask and Waitress |
+| `flask` | `ionbus-flapi-flask-dash` | `ionbus-flapi[flask,dash]` | Flask, Waitress and Dash |
+| `fastapi` | `ionbus-flapi-fastapi` | `ionbus-flapi[fastapi]` | FastAPI, Uvicorn and python-multipart |
+| Either | `ionbus-flapi-all` | `ionbus-flapi[all]` | Both servers, Dash and a2wsgi |
+
+For example, to run with `app_type: fastapi`, choose one command below.
+For Pixi, configure the `ionbus` and `conda-forge` channels in your workspace.
 
 ```bash
-pixi add ionbus::ionbus-flapi-all
-conda install -c ionbus -c conda-forge ionbus-flapi-all
-pip install "ionbus-flapi[all]"
+pixi add ionbus::ionbus-flapi-fastapi
+conda install -c ionbus -c conda-forge ionbus-flapi-fastapi
+pip install "ionbus-flapi[fastapi]"
 ```
 
-Each installs Flask, Waitress, FastAPI, Uvicorn, python-multipart, Dash and
-a2wsgi. The YAML `app_type` still selects one server at startup.
-
-For a smaller installation, choose the extra that matches the YAML
-`app_type`. If omitted, `app_type`
-defaults to `flask`. Flapi never switches backends based on what is installed.
-
-| YAML setting | pip install command | Additional Conda / Pixi packages |
-| --- | --- | --- |
-| `app_type: flask` | `pip install "ionbus-flapi[flask]"` | `flask waitress` |
-| `app_type: fastapi` | `pip install "ionbus-flapi[fastapi]"` | `fastapi uvicorn python-multipart` |
-
-The base package includes shared dependencies only. With Conda or Pixi,
-install `ionbus-flapi` and the packages in the last column together.
 For development from source, use `pip install -e ".[dev]"` to include both
 servers, Dash and the test tools.
 
-Dash is optional. Add the `dash` extra, for example
+For Flask with Dash, use `pixi add ionbus::ionbus-flapi-flask-dash`,
+`conda install -c ionbus -c conda-forge ionbus-flapi-flask-dash`, or
+`pip install "ionbus-flapi[flask,dash]"`. The pip `dash` extra also
+installs `a2wsgi`, which only the FastAPI integration needs.
+
+For FastAPI with Dash, use `ionbus-flapi-all` with Conda or Pixi, or
 `pip install "ionbus-flapi[fastapi,dash]"`. Dash brings in Flask even on
 FastAPI, where Flapi uses `a2wsgi` to mount the Dash application because
-Starlette deprecated its WSGI middleware. With Conda or Pixi, add `dash`
-and, for FastAPI, `a2wsgi`. Check
+Starlette deprecated its WSGI middleware. Check
 `get_flapi().supports_dash` after initialization before importing and
 registering optional Dash endpoints. The example server does this automatically.
 

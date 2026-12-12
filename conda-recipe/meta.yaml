@@ -33,7 +33,7 @@ test:
 
 outputs:
   - name: ionbus-flapi
-  - name: ionbus-flapi-all
+  - name: ionbus-flapi-flask
     build:
       noarch: generic
     requirements:
@@ -41,14 +41,60 @@ outputs:
         - {{ pin_subpackage('ionbus-flapi', exact=True) }}
         - flask >=3.0.0
         - waitress >=2.0.0
+    test:
+      files:
+        - check_backend.py
+      commands:
+        - python check_backend.py flask flask
+    about:
+      summary: Flapi with Flask and Waitress
+
+  - name: ionbus-flapi-flask-dash
+    build:
+      noarch: generic
+    requirements:
+      run:
+        - {{ pin_subpackage('ionbus-flapi-flask', exact=True) }}
+        - dash >=2.0.0
+    test:
+      files:
+        - check_backend.py
+      commands:
+        - python check_backend.py flask flask-dash
+    about:
+      summary: Flapi with Flask, Waitress and Dash
+
+  - name: ionbus-flapi-fastapi
+    build:
+      noarch: generic
+    requirements:
+      run:
+        - {{ pin_subpackage('ionbus-flapi', exact=True) }}
         - fastapi >=0.100.0
         - uvicorn >=0.20.0
         - python-multipart >=0.0.6
-        - dash >=2.0.0
+    test:
+      files:
+        - check_backend.py
+      commands:
+        - python check_backend.py fastapi fastapi
+    about:
+      summary: Flapi with FastAPI and Uvicorn
+
+  - name: ionbus-flapi-all
+    build:
+      noarch: generic
+    requirements:
+      run:
+        - {{ pin_subpackage('ionbus-flapi-flask-dash', exact=True) }}
+        - {{ pin_subpackage('ionbus-flapi-fastapi', exact=True) }}
         - a2wsgi >=1.10.0
     test:
+      files:
+        - check_backend.py
       commands:
-        - python -c "import ionbus_flapi, flask, waitress, fastapi, uvicorn, dash, a2wsgi"
+        - python check_backend.py flask all
+        - python check_backend.py fastapi all
     about:
       summary: Flapi with Flask, FastAPI and Dash support
 

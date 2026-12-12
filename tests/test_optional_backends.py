@@ -43,17 +43,23 @@ def check_backend(backend, config):
         flapi.InitializationError, match=rf"ionbus-flapi\[{other}\]"
     ) as missing:
         flapi.initialize({"app_type": other})
-    assert "conda install" in str(missing.value)
-    assert "pixi add ionbus::ionbus-flapi-all" in str(missing.value)
+    package = f"ionbus-flapi-{other}"
+    assert f"conda install -c ionbus -c conda-forge {package}" in str(
+        missing.value
+    )
+    assert f"pixi add ionbus::{package}" in str(missing.value)
 
     flapi.initialize(config)
     server = flapi.get_flapi()
     assert not server.supports_dash
-    with pytest.raises(
-        flapi.InitializationError, match=r"ionbus-flapi\[dash\]"
-    ) as missing_dash:
+    with pytest.raises(flapi.InitializationError) as missing_dash:
         flapi.register_dash_endpoint("demo", "plot")
-    assert "ionbus-flapi-all" in str(missing_dash.value)
+    extra = "flask,dash" if backend == "flask" else "dash"
+    suffix = "flask-dash" if backend == "flask" else "all"
+    assert f"ionbus-flapi[{extra}]" in str(missing_dash.value)
+    assert f"pixi add ionbus::ionbus-flapi-{suffix}" in str(
+        missing_dash.value
+    )
 
     # A module that exists but cannot provide Dash is also unavailable.
     sys.modules["dash"] = ModuleType("dash")

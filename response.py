@@ -130,8 +130,16 @@ def error_page(
             }}
         </script>
         <style>
-            #show {{ cursor: pointer; width: fit-content; margin-bottom: 15px; }}
-            #greybox {{ background-color: lightgrey; padding: 15px; width: fit-content; }}
+            #show {{
+                cursor: pointer;
+                width: fit-content;
+                margin-bottom: 15px;
+            }}
+            #greybox {{
+                background-color: lightgrey;
+                padding: 15px;
+                width: fit-content;
+            }}
             #error {{ margin: 0; }}
         </style>
         """
@@ -207,7 +215,7 @@ class Endpoint:
         self.json_return = json_return
 
     def __call__(self):
-        """Run endpoint_func, handle errors and return error page if needed."""
+        """Run the endpoint and handle errors."""
         try:
             response = self.endpoint_func()
         except Exception as exception:

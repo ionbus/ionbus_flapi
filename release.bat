@@ -1,5 +1,5 @@
 @echo off
-setlocal enabledelayedexpansion
+setlocal DisableDelayedExpansion
 
 set "ENV_NAME=pixi_312_flappy_x64"
 set "RUN_ENV=%USERPROFILE%\bin\python_env_management\run-env.bat"
@@ -171,39 +171,6 @@ if errorlevel 1 (
 set "CONDA_BUILD_EXE=conda"
 exit /b 0
 
-:get_anaconda_exe
-set "ANACONDA_EXE=run-env"
-call "%RUN_ENV%" "%ENV_NAME%" anaconda --version >nul 2>nul
-if not errorlevel 1 exit /b 0
-where anaconda >nul 2>nul
-if errorlevel 1 (
-    echo ERROR: anaconda-client is not available in %ENV_NAME% and anaconda is not on PATH
-    exit /b 1
-)
-set "ANACONDA_EXE=anaconda"
-exit /b 0
-
-:verify_conda_artifacts
-for %%P in (ionbus-flapi ionbus-flapi-all) do (
-    set "ARTIFACT="
-    for %%F in ("%CONDA_BLD_DIR%\noarch\%%P-%RELEASE_TAG%-*.conda" "%CONDA_BLD_DIR%\noarch\%%P-%RELEASE_TAG%-*.tar.bz2") do (
-        if exist "%%~fF" (
-            if defined ARTIFACT (
-                echo ERROR: multiple %%P artifacts for %RELEASE_TAG%
-                exit /b 1
-            )
-            set "ARTIFACT=%%~fF"
-        )
-    )
-    if not defined ARTIFACT (
-        echo ERROR: missing %%P artifact for %RELEASE_TAG%
-        exit /b 1
-    )
-    set "%%P_PATH=!ARTIFACT!"
-    echo Verified conda artifact: !ARTIFACT!
-)
-exit /b 0
-
 :verify_dist
 set "DIST_OK="
 for %%F in (dist\*.whl) do (
@@ -239,10 +206,12 @@ call :verify_clean_tree
 if errorlevel 1 exit /b 1
 set "TAG_OUTPUT="
 for /f "usebackq delims=" %%I in (`call "%RUN_ENV%" "%ENV_NAME%" python -m ionbus_utils.git_utils.auto_tag . --name-only 2^>^&1`) do set "TAG_OUTPUT=%%I"
+setlocal EnableDelayedExpansion
 set "CREATED_TAG=%TAG_OUTPUT%"
 if not "!TAG_OUTPUT:tag='=!"=="!TAG_OUTPUT!" (
     for /f "tokens=2 delims='" %%I in ("!TAG_OUTPUT!") do set "CREATED_TAG=%%I"
 )
+endlocal & set "CREATED_TAG=%CREATED_TAG%"
 if not defined CREATED_TAG (
     echo ERROR: failed to compute new tag name
     exit /b 1
@@ -301,7 +270,7 @@ if /I "%CONDA_BUILD_EXE%"=="conda" (
     call "%RUN_ENV%" "%ENV_NAME%" conda-build conda-recipe -c ionbus -c conda-forge --croot "%CONDA_BLD_DIR%"
     if errorlevel 1 exit /b 1
 )
-call :verify_conda_artifacts
+call "%RUN_ENV%" "%ENV_NAME%" python scripts/conda_artifacts.py
 exit /b %errorlevel%
 
 :send_pip_release
@@ -317,15 +286,7 @@ call :ensure_release_context
 if errorlevel 1 exit /b 1
 call :verify_dist
 if errorlevel 1 exit /b 1
-call :verify_conda_artifacts
-if errorlevel 1 exit /b 1
-call :get_anaconda_exe
-if errorlevel 1 exit /b 1
-if /I "%ANACONDA_EXE%"=="anaconda" (
-    anaconda -s anaconda.org upload -u ionbus "%ionbus-flapi_PATH%" "%ionbus-flapi-all_PATH%"
-) else (
-    call "%RUN_ENV%" "%ENV_NAME%" anaconda -s anaconda.org upload -u ionbus "%ionbus-flapi_PATH%" "%ionbus-flapi-all_PATH%"
-)
+call "%RUN_ENV%" "%ENV_NAME%" python scripts/conda_artifacts.py --upload
 exit /b %errorlevel%
 
 :build_release
