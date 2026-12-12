@@ -21,23 +21,36 @@ requirements:
   run:
     - python >=3.9,<3.14
     - ionbus-utils
-    - a2wsgi >=1.10.0
-    - fastapi >=0.100.0
-    - flask >=3.0.0
-    - uvicorn >=0.20.0
-    - waitress >=2.0.0
     - pandas >=1.5.0
     - plotly >=5.0.0
     - markdown >=3.0.0
     - pyyaml >=6.0.0
-    - python-multipart >=0.0.6
     - pydantic-settings >=2.0.0
-    - starlette >=0.27.0
-    - dash >=2.0.0
 
 test:
   imports:
     - ionbus_flapi
+
+outputs:
+  - name: ionbus-flapi
+  - name: ionbus-flapi-all
+    build:
+      noarch: generic
+    requirements:
+      run:
+        - {{ pin_subpackage('ionbus-flapi', exact=True) }}
+        - flask >=3.0.0
+        - waitress >=2.0.0
+        - fastapi >=0.100.0
+        - uvicorn >=0.20.0
+        - python-multipart >=0.0.6
+        - dash >=2.0.0
+        - a2wsgi >=1.10.0
+    test:
+      commands:
+        - python -c "import ionbus_flapi, flask, waitress, fastapi, uvicorn, dash, a2wsgi"
+    about:
+      summary: Flapi with Flask, FastAPI and Dash support
 
 about:
   home: https://github.com/ionbus/ionbus_flapi

@@ -27,11 +27,17 @@ classifiers = [
 dynamic = ["dependencies", "version"]
 
 [project.optional-dependencies]
+all = ["ionbus-flapi[flask,fastapi,dash]"]
+flask = ["flask>=3.0.0", "waitress>=2.0.0"]
+fastapi = ["fastapi>=0.100.0", "uvicorn>=0.20.0", "python-multipart>=0.0.6"]
+dash = ["dash>=2.0.0", "a2wsgi>=1.10.0"]
 test = [
+  "ionbus-flapi[flask,fastapi]",
+  "httpx",
   "pytest>=7.0.0",
 ]
 dev = [
-  "pytest>=7.0.0",
+  "ionbus-flapi[test,dash]",
   "black>=23.0.0",
   "build>=1.0.0",
   "ruff>=0.1.0",

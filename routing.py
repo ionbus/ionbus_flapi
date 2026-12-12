@@ -11,9 +11,6 @@ import urllib.parse
 from abc import abstractmethod
 from typing import TYPE_CHECKING, Any, Callable, ClassVar
 
-from a2wsgi import WSGIMiddleware
-from dash import Dash
-
 from ionbus_utils.exceptions import exception_to_string
 from ionbus_utils.logging_utils import logger
 from ionbus_utils.regex_utils import SPACE_RE
@@ -23,6 +20,8 @@ from ionbus_flapi.errors import InitializationError
 from ionbus_flapi.response import wrap_fastapi_func, wrap_flask_func
 
 if TYPE_CHECKING:
+    from dash import Dash
+
     from ionbus_flapi.app import FlapiApp
 
 # Module-level state
@@ -290,6 +289,11 @@ class FlaskRoutingProvider(RoutingProvider):
         external_stylesheets: list[str] | None = None,
         **kwargs,
     ) -> Dash:
+        try:
+            from dash import Dash
+        except ImportError as exc:
+            raise InitializationError.dependency("dash", exc) from exc
+
         if external_stylesheets is None:
             external_stylesheets = [prepare_url("/static/base.css")]
         address = super().register_url(
@@ -343,6 +347,12 @@ class FastAPIRoutingProvider(RoutingProvider):
         external_stylesheets: list[str] | None = None,
         **kwargs,
     ) -> Dash:
+        try:
+            from a2wsgi import WSGIMiddleware
+            from dash import Dash
+        except ImportError as exc:
+            raise InitializationError.dependency("dash", exc) from exc
+
         if external_stylesheets is None:
             external_stylesheets = [prepare_url("/static/base.css")]
         address = super().register_url(

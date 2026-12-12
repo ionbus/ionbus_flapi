@@ -136,15 +136,22 @@ get_anaconda_exe() {
   exit 1
 }
 
-get_conda_output_path() {
-  local conda_build_exe
-
-  conda_build_exe="$(get_conda_build_exe)"
-  if [[ "$conda_build_exe" == "conda" ]]; then
-    conda build conda-recipe -c ionbus -c conda-forge --croot "$CONDA_BLD_DIR" --output | tail -n 1
-  else
-    "$conda_build_exe" conda-recipe -c ionbus -c conda-forge --croot "$CONDA_BLD_DIR" --output | tail -n 1
-  fi
+verify_conda_artifacts() {
+  local package path
+  CONDA_ARTIFACTS=()
+  for package in ionbus-flapi ionbus-flapi-all; do
+    local matches=()
+    for path in "$CONDA_BLD_DIR/noarch/$package-$RELEASE_TAG-"*.{conda,tar.bz2}; do
+      if [[ -f "$path" ]]; then
+        matches+=("$path")
+      fi
+    done
+    if [[ ${#matches[@]} -ne 1 ]]; then
+      echo "ERROR: expected one $package artifact for $RELEASE_TAG in $CONDA_BLD_DIR/noarch" >&2
+      exit 1
+    fi
+    CONDA_ARTIFACTS+=("${matches[0]}")
+  done
 }
 
 get_next_tag_name() {
@@ -300,7 +307,7 @@ build_pip_artifacts() {
 }
 
 build_conda_artifacts() {
-  local tag conda_build_exe conda_output_path
+  local tag conda_build_exe
 
   cleanup_conda_artifacts
   ensure_release_context
@@ -309,17 +316,13 @@ build_conda_artifacts() {
   verify_dist_artifacts "$tag"
 
   conda_build_exe="$(get_conda_build_exe)"
-  conda_output_path="$(get_conda_output_path)"
   if [[ "$conda_build_exe" == "conda" ]]; then
     conda build conda-recipe -c ionbus -c conda-forge --croot "$CONDA_BLD_DIR"
   else
     "$conda_build_exe" conda-recipe -c ionbus -c conda-forge --croot "$CONDA_BLD_DIR"
   fi
-  if [[ ! -f "$conda_output_path" ]]; then
-    echo "ERROR: expected conda artifact was not created: $conda_output_path"
-    exit 1
-  fi
-  echo "Built conda artifact: $conda_output_path"
+  verify_conda_artifacts
+  printf 'Built conda artifact: %s\n' "${CONDA_ARTIFACTS[@]}"
 }
 
 send_pip_artifacts() {
@@ -334,19 +337,14 @@ send_pip_artifacts() {
 }
 
 send_conda_artifacts() {
-  local tag conda_output_path anaconda_exe
+  local tag anaconda_exe
 
   ensure_release_context
   tag="$RELEASE_TAG"
   verify_dist_artifacts "$tag"
-  conda_output_path="$(get_conda_output_path)"
-  if [[ ! -f "$conda_output_path" ]]; then
-    echo "ERROR: expected conda artifact is missing: $conda_output_path"
-    exit 1
-  fi
-
+  verify_conda_artifacts
   anaconda_exe="$(get_anaconda_exe)"
-  "$anaconda_exe" -s anaconda.org upload -u ionbus "$conda_output_path"
+  "$anaconda_exe" -s anaconda.org upload -u ionbus "${CONDA_ARTIFACTS[@]}"
 }
 
 build_release() {

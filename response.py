@@ -7,16 +7,7 @@ from __future__ import annotations
 
 import socket
 from datetime import datetime, timedelta
-from typing import Any, Callable, ClassVar, Iterable
-
-import fastapi
-import flask
-import starlette.responses
-from fastapi import Request
-from fastapi.responses import HTMLResponse, JSONResponse
-from fastapi.responses import RedirectResponse as FastAPIRedirect
-from fastapi.responses import StreamingResponse
-from flask import redirect
+from typing import TYPE_CHECKING, Any, Callable, ClassVar, Iterable
 
 from ionbus_utils.exceptions import exception_to_string
 from ionbus_utils.logging_utils import logger
@@ -27,6 +18,11 @@ from ionbus_flapi.request import (
     get_request_context,
     set_request_context,
 )
+
+
+if TYPE_CHECKING:
+    import fastapi
+    import flask
 
 
 def _get_any_from_dict(target_dict: dict[Any, Any], keys: list[Any]) -> Any:
@@ -68,9 +64,13 @@ class EventStreamResponse(BaseEndpointResponse):
         self.stream_func = stream_func
 
     def get_flask(self) -> flask.Response:
+        import flask
+
         return flask.Response(self.stream_func, mimetype="text/event-stream")
 
     def get_fastapi(self) -> fastapi.Response:
+        from fastapi.responses import StreamingResponse
+
         return StreamingResponse(
             self.stream_func, media_type="text/event-stream"
         )
@@ -83,9 +83,13 @@ class RedirectResponse(BaseEndpointResponse):
         self.location = location
 
     def get_flask(self) -> flask.Response:
+        from flask import redirect
+
         return redirect(self.location)
 
     def get_fastapi(self) -> fastapi.Response:
+        from fastapi.responses import RedirectResponse as FastAPIRedirect
+
         return FastAPIRedirect(self.location)
 
 
@@ -262,6 +266,8 @@ class FlaskEndpoint(Endpoint):
 
     def __call__(self):
         """Handle JSON, str, BaseEndpointResponse -> Flask Response."""
+        import flask
+
         run_return = super().__call__()
         response: flask.Response
 
@@ -287,6 +293,8 @@ class FastAPIEndpoint(Endpoint):
 
     def __call__(self):
         """Handle JSON, str, BaseEndpointResponse -> FastAPI Response."""
+        from fastapi.responses import HTMLResponse, JSONResponse
+
         run_return = super().__call__()
         response: fastapi.Response
 
@@ -344,12 +352,18 @@ def wrap_fastapi_func(
 ) -> Callable:
     """Wrap a FastAPI endpoint to setup Request object for each request."""
 
-    async def inner_func(request: Request) -> starlette.responses.Response:
+    from fastapi import Request, Response
+
+    async def inner_func(request: Request) -> Response:
         http_request = await HTTPRequest.from_fastapi(request)
         return _run_and_verify_proxy(
             FastAPIEndpoint(name, func, json_return), http_request
         )
 
+    # FastAPI inspects the actual types. Deferred annotations cannot
+    # resolve imports that are local to this factory.
+    inner_func.__annotations__["request"] = Request
+    inner_func.__annotations__["return"] = Response
     return inner_func
 
 

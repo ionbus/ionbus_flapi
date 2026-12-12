@@ -28,6 +28,22 @@ class TestNotFoundHandler:
         assert "404" in result
         assert "Not Found" in result
 
+    @pytest.mark.parametrize("backend", ["flask", "fastapi"])
+    def test_unknown_url_returns_404(self, backend):
+        initialize({"app_type": backend, "proxy_prefix": "Example_Flapi"})
+        app = get_flapi().get_app()
+        if backend == "flask":
+            client = app.test_client()
+        else:
+            from fastapi.testclient import TestClient
+
+            client = TestClient(app)
+
+        response = client.get("/nope")
+        assert response.status_code == 404
+        assert "Page Not Found" in response.text
+        assert 'href="/Example_Flapi"' in response.text
+
     def test_includes_home_link(self):
         """Test that handler includes home link."""
         result = _not_found_handler()

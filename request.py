@@ -11,15 +11,15 @@ from __future__ import annotations
 import json
 from contextvars import ContextVar
 from enum import Enum
-from typing import Any, ClassVar
-
-import fastapi
-import flask
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from ionbus_utils.base_utils import is_windows
 from ionbus_utils.group_utils import get_user_name
 
 from ionbus_flapi.errors import NoContextError
+
+if TYPE_CHECKING:
+    import fastapi
 
 _request_context: ContextVar[HTTPRequest] = ContextVar("request_context")
 
@@ -88,6 +88,8 @@ class HTTPRequest:
     @classmethod
     def from_flask(cls) -> HTTPRequest:
         """Generate HTTPRequest from Flask's context-managed request."""
+        import flask
+
         req = HTTPRequest()
         req.request_provider = RequestProvider.Flask
         req.request = flask.request

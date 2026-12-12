@@ -183,18 +183,24 @@ if errorlevel 1 (
 set "ANACONDA_EXE=anaconda"
 exit /b 0
 
-:get_conda_output
-call :get_conda_build_exe
-if errorlevel 1 exit /b 1
-set "CONDA_OUTPUT_PATH="
-if /I "%CONDA_BUILD_EXE%"=="conda" (
-    for /f "usebackq delims=" %%I in (`conda build conda-recipe -c ionbus -c conda-forge --croot "%CONDA_BLD_DIR%" --output`) do set "CONDA_OUTPUT_PATH=%%I"
-) else (
-    for /f "usebackq delims=" %%I in (`call "%RUN_ENV%" "%ENV_NAME%" conda-build conda-recipe -c ionbus -c conda-forge --croot "%CONDA_BLD_DIR%" --output`) do set "CONDA_OUTPUT_PATH=%%I"
-)
-if not defined CONDA_OUTPUT_PATH (
-    echo ERROR: failed to compute conda artifact output path
-    exit /b 1
+:verify_conda_artifacts
+for %%P in (ionbus-flapi ionbus-flapi-all) do (
+    set "ARTIFACT="
+    for %%F in ("%CONDA_BLD_DIR%\noarch\%%P-%RELEASE_TAG%-*.conda" "%CONDA_BLD_DIR%\noarch\%%P-%RELEASE_TAG%-*.tar.bz2") do (
+        if exist "%%~fF" (
+            if defined ARTIFACT (
+                echo ERROR: multiple %%P artifacts for %RELEASE_TAG%
+                exit /b 1
+            )
+            set "ARTIFACT=%%~fF"
+        )
+    )
+    if not defined ARTIFACT (
+        echo ERROR: missing %%P artifact for %RELEASE_TAG%
+        exit /b 1
+    )
+    set "%%P_PATH=!ARTIFACT!"
+    echo Verified conda artifact: !ARTIFACT!
 )
 exit /b 0
 
@@ -286,7 +292,7 @@ if errorlevel 1 exit /b 1
 call :verify_dist
 if errorlevel 1 exit /b 1
 call :cleanup_conda
-call :get_conda_output
+call :get_conda_build_exe
 if errorlevel 1 exit /b 1
 if /I "%CONDA_BUILD_EXE%"=="conda" (
     conda build conda-recipe -c ionbus -c conda-forge --croot "%CONDA_BLD_DIR%"
@@ -295,17 +301,8 @@ if /I "%CONDA_BUILD_EXE%"=="conda" (
     call "%RUN_ENV%" "%ENV_NAME%" conda-build conda-recipe -c ionbus -c conda-forge --croot "%CONDA_BLD_DIR%"
     if errorlevel 1 exit /b 1
 )
-if not exist "%CONDA_OUTPUT_PATH%" (
-    echo ERROR: expected conda artifact was not created: %CONDA_OUTPUT_PATH%
-    exit /b 1
-)
-echo %CONDA_OUTPUT_PATH% | findstr /C:"%RELEASE_TAG%" >nul
-if errorlevel 1 (
-    echo ERROR: conda artifact does not contain tag %RELEASE_TAG%: %CONDA_OUTPUT_PATH%
-    exit /b 1
-)
-echo Built conda artifact: %CONDA_OUTPUT_PATH%
-exit /b 0
+call :verify_conda_artifacts
+exit /b %errorlevel%
 
 :send_pip_release
 call :ensure_release_context
@@ -320,18 +317,14 @@ call :ensure_release_context
 if errorlevel 1 exit /b 1
 call :verify_dist
 if errorlevel 1 exit /b 1
-call :get_conda_output
+call :verify_conda_artifacts
 if errorlevel 1 exit /b 1
-if not exist "%CONDA_OUTPUT_PATH%" (
-    echo ERROR: expected conda artifact is missing: %CONDA_OUTPUT_PATH%
-    exit /b 1
-)
 call :get_anaconda_exe
 if errorlevel 1 exit /b 1
 if /I "%ANACONDA_EXE%"=="anaconda" (
-    anaconda -s anaconda.org upload -u ionbus "%CONDA_OUTPUT_PATH%"
+    anaconda -s anaconda.org upload -u ionbus "%ionbus-flapi_PATH%" "%ionbus-flapi-all_PATH%"
 ) else (
-    call "%RUN_ENV%" "%ENV_NAME%" anaconda -s anaconda.org upload -u ionbus "%CONDA_OUTPUT_PATH%"
+    call "%RUN_ENV%" "%ENV_NAME%" anaconda -s anaconda.org upload -u ionbus "%ionbus-flapi_PATH%" "%ionbus-flapi-all_PATH%"
 )
 exit /b %errorlevel%
 

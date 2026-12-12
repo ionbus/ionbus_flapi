@@ -8,15 +8,10 @@ from __future__ import annotations
 import inspect
 import os
 from functools import partial
-from typing import Any
+from importlib import import_module
+from typing import TYPE_CHECKING, Any
 
-import uvicorn
-import waitress
 import yaml
-from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse
-from fastapi.staticfiles import StaticFiles
-from flask import Flask
 
 from ionbus_utils.logging_utils import logger
 
@@ -36,6 +31,11 @@ from ionbus_flapi.routing import (
     register_endpoint_page,
 )
 from ionbus_flapi.shutdown import shutdown_endpoint
+
+if TYPE_CHECKING:
+    from fastapi import FastAPI, Request
+    from fastapi.responses import HTMLResponse
+    from flask import Flask, Response
 
 # Module-level state
 _flapi_app: FlapiApp | None = None
@@ -66,6 +66,11 @@ class FlapiApp:
 
         initialize_routing(self)
 
+    @property
+    def supports_dash(self) -> bool:
+        """Whether this backend has the dependencies to mount Dash."""
+        return False
+
     def serve(self) -> None:
         """Begin serving this FlapiApp.
 
@@ -93,6 +98,8 @@ class FlaskFlapiApp(FlapiApp):
     app: Flask
 
     def __init__(self):
+        from flask import Flask
+
         super().__init__()
 
         # Get the calling module's directory for static files
@@ -115,8 +122,18 @@ class FlaskFlapiApp(FlapiApp):
         self.app.register_error_handler(404, self.custom_404_handler)
         set_app_name("Flask")
 
+    @property
+    def supports_dash(self) -> bool:
+        try:
+            from dash import Dash
+        except ImportError:
+            return False
+        return Dash is not None
+
     def serve(self) -> None:
         """Begin serving this application."""
+        import waitress
+
         super().serve()
 
         proxy_args = {}
@@ -139,12 +156,13 @@ class FlaskFlapiApp(FlapiApp):
         return "Flask"
 
     @staticmethod
-    def custom_404_handler(excp: Exception) -> str:
+    def custom_404_handler(excp: Exception) -> tuple[Response | str, int]:
         """Handle 404 errors with custom page."""
-        return wrap_flask_func(
+        response = wrap_flask_func(
             "404 Not Found",
             partial(_not_found_handler, excp),
         )()
+        return response, 404
 
     def get_app(self) -> Flask:
         return self.app
@@ -156,12 +174,26 @@ class FastAPIFlapiApp(FlapiApp):
     app: FastAPI
 
     def __init__(self):
+        from fastapi import FastAPI
+
         super().__init__()
         self.app = FastAPI(exception_handlers={404: self.custom_404_handler})
         set_app_name("FastAPI")
 
+    @property
+    def supports_dash(self) -> bool:
+        try:
+            from a2wsgi import WSGIMiddleware
+            from dash import Dash
+        except ImportError:
+            return False
+        return Dash is not None and WSGIMiddleware is not None
+
     def serve(self) -> None:
         """Begin serving this application."""
+        import uvicorn
+        from fastapi.staticfiles import StaticFiles
+
         super().serve()
         self.app.mount(
             prepare_url("/static"),
@@ -177,10 +209,17 @@ class FastAPIFlapiApp(FlapiApp):
     @staticmethod
     async def custom_404_handler(request: Request, excp: Any) -> HTMLResponse:
         """Handle 404 errors with custom page."""
-        return await wrap_fastapi_func(
+        from fastapi.responses import HTMLResponse
+
+        response = await wrap_fastapi_func(
             "404 Not Found",
             partial(_not_found_handler, excp),
         )(request)
+        if isinstance(response, str):
+            # Proxy verification errors return the HTML directly.
+            return HTMLResponse(response, status_code=404)
+        response.status_code = 404
+        return response
 
     def get_app(self) -> FastAPI:
         return self.app
@@ -330,6 +369,21 @@ def get_flapi() -> FlapiApp:
     return _flapi_app
 
 
+def _check_multipart() -> None:
+    """Require python-multipart, including its legacy import path."""
+    try:
+        from python_multipart.multipart import parse_options_header
+    except ImportError:
+        # The unrelated multipart distribution lacks this submodule.
+        try:
+            from multipart.multipart import parse_options_header
+        except ImportError as exc:
+            raise ImportError("FastAPI requires python-multipart") from exc
+
+    if not callable(parse_options_header):
+        raise ImportError("Invalid python-multipart parser")
+
+
 def initialize(config: str | dict) -> None:
     """Initialize a FlapiApp based on configuration settings.
 
@@ -363,19 +417,29 @@ def initialize(config: str | dict) -> None:
         title = title.replace("{app_name}", app_name or "Flapi")
     config_obj["title"] = title
 
-    set_config(config_obj)
-
-    app_type = config_obj.get("app_type", "flask")
-
+    app_type = config_obj["app_type"]
     if app_type == "flask":
-        _flapi_app = FlaskFlapiApp()
+        app_class = FlaskFlapiApp
+        dependencies = ("flask", "waitress")
     elif app_type == "fastapi":
-        _flapi_app = FastAPIFlapiApp()
+        app_class = FastAPIFlapiApp
+        dependencies = ("fastapi", "uvicorn")
     else:
-        raise RuntimeError(
+        raise InitializationError(
             f"Failed to initialize server. Undefined server type: {app_type}"
         )
 
+    # Check only the selected server before changing global configuration.
+    try:
+        for module in dependencies:
+            import_module(module)
+        if app_type == "fastapi":
+            _check_multipart()
+    except ImportError as exc:
+        raise InitializationError.dependency(app_type, exc) from exc
+
+    set_config(config_obj)
+    _flapi_app = app_class()
     _server_initialized = True
 
 

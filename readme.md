@@ -5,29 +5,57 @@ human-facing webpages and JSON APIs. It supports Flask and FastAPI backends.
 
 ## Installation
 
+**Upgrading?** The base package now installs only shared dependencies.
+Update your environment files before recreating an environment. For the
+previous set of servers and Dash, replace `ionbus-flapi` with
+`ionbus-flapi-all` for Conda or Pixi, or `ionbus-flapi[all]` for pip.
+Existing environments may still have previously installed servers.
+
+To install all supported servers and Dash, choose one of these commands.
+
 ```bash
-pip install ionbus_flapi
+pixi add ionbus::ionbus-flapi-all
+conda install -c ionbus -c conda-forge ionbus-flapi-all
+pip install "ionbus-flapi[all]"
 ```
+
+Each installs Flask, Waitress, FastAPI, Uvicorn, python-multipart, Dash and
+a2wsgi. The YAML `app_type` still selects one server at startup.
+
+For a smaller installation, choose the extra that matches the YAML
+`app_type`. If omitted, `app_type`
+defaults to `flask`. Flapi never switches backends based on what is installed.
+
+| YAML setting | pip install command | Additional Conda / Pixi packages |
+| --- | --- | --- |
+| `app_type: flask` | `pip install "ionbus-flapi[flask]"` | `flask waitress` |
+| `app_type: fastapi` | `pip install "ionbus-flapi[fastapi]"` | `fastapi uvicorn python-multipart` |
+
+The base package includes shared dependencies only. With Conda or Pixi,
+install `ionbus-flapi` and the packages in the last column together.
+For development from source, use `pip install -e ".[dev]"` to include both
+servers, Dash and the test tools.
+
+Dash is optional. Add the `dash` extra, for example
+`pip install "ionbus-flapi[fastapi,dash]"`. Dash brings in Flask even on
+FastAPI, where Flapi uses `a2wsgi` to mount the Dash application because
+Starlette deprecated its WSGI middleware. With Conda or Pixi, add `dash`
+and, for FastAPI, `a2wsgi`. Check
+`get_flapi().supports_dash` after initialization before importing and
+registering optional Dash endpoints. The example server does this automatically.
 
 ### Pixi Development Environment
 
-Create the Python 3.12 development environment from a Windows Command Prompt:
+Create a Python 3.12 environment with both servers and Dash from a Windows Command Prompt:
 
 ```cmd
-setup-new-pixi-env.bat flapi_312 "python=3.12" ionbus::ionbus-utils matplotlib a2wsgi "fastapi>=0.100.0" flask uvicorn waitress pandas plotly dash markdown pyyaml python-multipart pydantic-settings starlette
+setup-new-pixi-env.bat flapi_312 "python=3.12" ionbus::ionbus-utils matplotlib a2wsgi "fastapi>=0.100.0" flask uvicorn waitress pandas plotly dash markdown pyyaml python-multipart pydantic-settings pytest httpx
 ```
 
 `ionbus-utils` is installed from the `ionbus` Conda channel by using Pixi's
 channel-qualified `ionbus::ionbus-utils` package name. `matplotlib` and the
 remaining dependencies are installed from the Pixi project's configured
 default channel (normally `conda-forge`).
-
-Flapi requires FastAPI 0.100.0 or newer. FastAPI uses Starlette internally;
-Flapi uses `a2wsgi` to mount Dash's WSGI application in the FastAPI ASGI
-application without relying on Starlette's deprecated `WSGIMiddleware`.
-`a2wsgi` is included as a runtime dependency in both the pip package and the
-Conda recipe. The Pixi command above lists it explicitly for development from
-source.
 
 ## Quick Start
 
