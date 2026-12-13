@@ -34,8 +34,9 @@ conda install -c ionbus -c conda-forge ionbus-flapi-fastapi
 pip install "ionbus-flapi[fastapi]"
 ```
 
-For development from source, use `pip install -e ".[dev]"` to include both
-servers, Dash and the test tools.
+For development, use the [full Python 3.12 setup](#development-environment).
+It also installs Robyn for integration work. Flapi currently accepts
+`flask` and `fastapi` as server types.
 
 For Flask with Dash, use `pixi add ionbus::ionbus-flapi-flask-dash`,
 `conda install -c ionbus -c conda-forge ionbus-flapi-flask-dash`, or
@@ -49,18 +50,54 @@ Starlette deprecated its WSGI middleware. Check
 `get_flapi().supports_dash` after initialization before importing and
 registering optional Dash endpoints. The example server does this automatically.
 
-### Pixi Development Environment
+### Development environment
 
-Create a Python 3.12 environment with both servers and Dash from a Windows Command Prompt:
+The default `flapi_312` setup includes Flask, Waitress, FastAPI, Uvicorn,
+Dash, a2wsgi, Robyn 0.88.0, the example dependencies and development tools.
+All commands below use prebuilt packages. Run them from the Flapi checkout
+(`cd ionbus_flapi` in the example server).
 
-```cmd
-setup-new-pixi-env.bat flapi_312 "python=3.12" ionbus::ionbus-utils matplotlib a2wsgi "fastapi>=0.100.0" flask uvicorn waitress pandas plotly dash markdown pyyaml python-multipart pydantic-settings pytest httpx
+| Machine | Python environment | Robyn source |
+| --- | --- | --- |
+| Windows Intel x64 | Pixi `win-64` | conda-forge |
+| Linux Intel x64 | Pixi `linux-64` | conda-forge |
+| Mac with Apple Silicon | Pixi `osx-arm64` | PyPI wheel |
+| Windows ARM64, native | [uv with Windows ARM64 wheels](dev/arm64.md#native-windows-arm64) | Requires additional prebuilt wheels |
+| Windows 11 ARM64, x64 fallback | [Pixi under Windows emulation](dev/arm64.md#windows-11-x64-fallback) | conda-forge |
+| Windows ARM64, Linux under WSL 2 | [uv in ARM64 Linux](dev/arm64.md#arm64-linux-under-wsl-2) | PyPI wheels |
+
+**Windows x64, Linux x64 and Apple Silicon.** Install [Pixi](https://pixi.sh/)
+and use the [development manifest](dev/pixi.toml). It configures both
+channels, selects the platform packages and disables PyPI source builds.
+
+```sh
+pixi install --manifest-path dev/pixi.toml
+pixi run --manifest-path dev/pixi.toml python -c "import flask, fastapi, dash, robyn, ionbus_utils; print(robyn.__version__)"
 ```
 
-`ionbus-utils` is installed from the `ionbus` Conda channel by using Pixi's
-channel-qualified `ionbus::ionbus-utils` package name. `matplotlib` and the
-remaining dependencies are installed from the Pixi project's configured
-default channel (normally `conda-forge`).
+For a new home-directory project using the IonBus activation helpers,
+copy `dev/pixi.toml` into an empty `~/pixi_projects/flapi_312/`
+(`%USERPROFILE%\pixi_projects\flapi_312\` on Windows) instead. Run
+`pixi install` there, then use `activate-env flapi_312` from the example
+server directory. Keep any existing manifest and detached environment settings.
+
+**Existing Apple Silicon environment.** If you already have the Flask,
+FastAPI and Dash setup, run these commands in your `flapi_312` Pixi project.
+The Conda pin keeps Pixi from selecting uvloop 0.23, which conflicts with
+Robyn 0.88.0. Windows does not use uvloop.
+
+```sh
+pixi add "uvloop=0.22.1"
+pixi add --pypi "robyn==0.88.0"
+```
+
+**Windows ARM64.** Follow the [ARM64 installation guide](dev/arm64.md).
+Public PyPI lacks native wheels for Robyn, watchdog and PyArrow at the
+required versions. Windows 11 on ARM can use the Intel Windows environment
+under x64 emulation. WSL 2 offers a separate ARM64 Linux option.
+
+To run the example server tests from its root with the in-checkout Pixi
+setup, use `pixi run --manifest-path ionbus_flapi/dev/pixi.toml python -m pytest`.
 
 ## Quick Start
 

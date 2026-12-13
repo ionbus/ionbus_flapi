@@ -1,0 +1,48 @@
+[workspace]
+name = "flapi_312"
+channels = ["conda-forge", "ionbus"]
+platforms = ["win-64", "osx-arm64", "linux-64"]
+
+[dependencies]
+python = "3.12.*"
+ionbus-utils = { version = ">=1.3.4.0,<2", channel = "ionbus" }
+matplotlib = "*"
+pandas = ">=1.5"
+plotly = ">=5"
+markdown = ">=3"
+pyyaml = ">=6"
+pydantic-settings = ">=2"
+flask = ">=3"
+waitress = ">=2"
+fastapi = ">=0.100"
+uvicorn = ">=0.20"
+python-multipart = ">=0.0.6"
+dash = ">=2"
+a2wsgi = ">=1.10"
+pytest = ">=7"
+httpx = "*"
+black = "*"
+ruff = "*"
+ipython = "*"
+python-build = "*"
+twine = "*"
+
+[target.win-64.dependencies]
+robyn = "==0.88.0"
+libblas = { version = "*", build = "*openblas" }
+liblapack = { version = "*", build = "*openblas" }
+
+[target.linux-64.dependencies]
+robyn = "==0.88.0"
+libblas = { version = "*", build = "*openblas" }
+liblapack = { version = "*", build = "*openblas" }
+
+# Robyn 0.88.0 requires uvloop 0.22.1 on macOS. Pin it before the PyPI solve.
+[target.osx-arm64.dependencies]
+uvloop = "==0.22.1"
+
+[target.osx-arm64.pypi-dependencies]
+robyn = "==0.88.0"
+
+[pypi-options]
+no-build = true

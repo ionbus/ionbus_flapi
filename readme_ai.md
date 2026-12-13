@@ -2,6 +2,11 @@
 
 This document provides guidance for AI assistants working with Flapi codebases.
 
+Use the [full development environment](readme.md#development-environment)
+for backend work. On Windows ARM, check [native wheel availability and
+fallbacks](dev/arm64.md). Windows 11 can run the Intel Windows Pixi
+environment under x64 emulation. Keep package installation binary-only.
+
 ## Overview
 
 Flapi is a low-code web framework. Key files:
