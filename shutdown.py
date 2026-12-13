@@ -109,6 +109,9 @@ def shutdown_endpoint() -> str:
     from ionbus_flapi.request import get_request_context
 
     ctx = get_request_context()
+    # A health check must never trigger shutdown.
+    if ctx.method == "HEAD":
+        return ""
     provided_code = ctx.args.get("code", "")
     expected_code = get_config("shutdown_code")
 

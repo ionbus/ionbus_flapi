@@ -39,7 +39,18 @@ def test_robyn_without_prefix(monkeypatch):
             "message": "bad input",
         },
     )
+    flapi.register_endpoint(
+        None,
+        "custom",
+        lambda: flapi.get_request_context().method,
+        methods=["get", "HEAD", "OPTIONS"],
+        show_in_dir=False,
+    )
     client = TestClient(server.get_app())
+    assert client.head("/hello").status_code == 200
+    assert client.head("/bad").status_code == 422
+    assert client.options("/hello").status_code == 204
+    assert client.options("/custom").text == "OPTIONS"
     assert client.get("/hello").text == "Hello"
     assert client.post("/echo", json_data={"x": 1}).json() == {"x": 1}
     error = client.get("/bad")

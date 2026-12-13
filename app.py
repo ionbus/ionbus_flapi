@@ -292,7 +292,7 @@ class RobynFlapiApp(FlapiApp):
         previous_handler = None
         try:
             os.environ.update(overrides)
-            # Robyn installs its own SIGTERM handler only in multiprocess mode.
+            # Robyn handles SIGTERM only in multiprocess mode.
             if threading.current_thread() is threading.main_thread():
                 previous_handler = signal.signal(signal.SIGTERM, terminate)
             self.app.start(

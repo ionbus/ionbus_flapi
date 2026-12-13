@@ -358,10 +358,25 @@ class RobynRoutingProvider(RoutingProvider):
         methods = kwargs.pop("methods", ["GET"])
         if isinstance(methods, str):
             methods = [methods]
+        registered = dict.fromkeys(method.upper() for method in methods)
+        if "GET" in registered:
+            registered["HEAD"] = None
         handler = wrap_robyn_func(name, func, FLAPI_APP.executor, json_return)
-        for method in methods:
+        for method in registered:
+            FLAPI_APP.app.add_route(method, address, handler, *args, **kwargs)
+
+        if "OPTIONS" not in registered:
+            from robyn import Response
+
+            allow = ", ".join([*registered, "OPTIONS"])
+
+            def options():
+                return Response(204, {"Allow": allow}, body=b"")
+
             FLAPI_APP.app.add_route(
-                method.upper(), address, handler, *args, **kwargs
+                "OPTIONS",
+                address,
+                wrap_robyn_func(name, options, FLAPI_APP.executor),
             )
 
 
