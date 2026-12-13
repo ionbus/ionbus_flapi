@@ -254,7 +254,13 @@ class RobynFlapiApp(FlapiApp):
         return self.app
 
     def serve(self) -> None:
+        import signal
+        import threading
+
+        from robyn import HttpMethod
+
         from ionbus_flapi.response import wrap_robyn_func
+        from ionbus_flapi.shutdown import begin_shutdown
 
         super().serve()
         self.app.serve_directory(
@@ -263,12 +269,44 @@ class RobynFlapiApp(FlapiApp):
         missing = wrap_robyn_func(
             "not_found", _not_found_handler, self.executor, status=404
         )
-        self.app.add_route("GET", "/*path", missing)
+        for method in (
+            HttpMethod.GET,
+            HttpMethod.HEAD,
+            HttpMethod.POST,
+            HttpMethod.PUT,
+            HttpMethod.PATCH,
+            HttpMethod.DELETE,
+            HttpMethod.OPTIONS,
+            HttpMethod.TRACE,
+            HttpMethod.CONNECT,
+        ):
+            self.app.add_route(method, "/*path", missing)
+
+        def terminate(signum, frame):
+            # Unwind the single-process event loop before running callbacks.
+            raise SystemExit(0)
+
+        # Robyn 0.88 reads these ahead of the arguments to start().
+        overrides = {"ROBYN_HOST": self.host, "ROBYN_PORT": str(self.port)}
+        previous = {key: os.environ.get(key) for key in overrides}
+        previous_handler = None
         try:
+            os.environ.update(overrides)
+            # Robyn installs its own SIGTERM handler only in multiprocess mode.
+            if threading.current_thread() is threading.main_thread():
+                previous_handler = signal.signal(signal.SIGTERM, terminate)
             self.app.start(
                 host=self.host, port=int(self.port), _check_port=False
             )
         finally:
+            if previous_handler is not None:
+                signal.signal(signal.SIGTERM, previous_handler)
+            for key, value in previous.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+            begin_shutdown()
             self.executor.shutdown(wait=False)
 
 

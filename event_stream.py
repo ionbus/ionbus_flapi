@@ -378,7 +378,7 @@ class EventStreamManager:
     _idle_timeout = 30
 
     def _expire_idle_streams(self) -> None:
-        """Robyn can stop polling disconnected generators without closing them."""
+        """Expire streams Robyn stops polling after disconnects."""
         from ionbus_flapi.shutdown import get_shutdown_event
 
         stop = get_shutdown_event()

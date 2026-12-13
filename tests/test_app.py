@@ -7,6 +7,7 @@ import pytest
 from ionbus_flapi.app import (
     FlapiApp,
     _not_found_handler,
+    _register_core_routes,
     get_flapi,
     initialize,
 )
@@ -49,6 +50,32 @@ class TestNotFoundHandler:
         result = _not_found_handler()
         assert "Go home" in result
         assert 'href="/Example_Flapi"' in result
+
+
+@pytest.mark.parametrize("backend", ["flask", "fastapi"])
+def test_index_with_ungrouped_routes(backend, monkeypatch):
+    from ionbus_flapi.routing import URLreg, register_endpoint
+
+    monkeypatch.setattr(URLreg, "address_set", set())
+    monkeypatch.setattr(URLreg, "endpoints", {})
+    initialize({"app_type": backend, "proxy_prefix": "demo"})
+    register_endpoint(
+        None, "hello", lambda: "Hello", ep_description="Hello page"
+    )
+    register_endpoint(None, "hidden", lambda: "Hidden", show_in_dir=False)
+    _register_core_routes()
+    app = get_flapi().get_app()
+    if backend == "flask":
+        client = app.test_client()
+    else:
+        from fastapi.testclient import TestClient
+
+        client = TestClient(app)
+
+    response = client.get("/demo")
+    assert response.status_code == 200
+    assert '<a href="/demo/hello">Hello page</a>' in response.text
+    assert "/demo/hidden" not in response.text
 
 
 class TestInitialize:

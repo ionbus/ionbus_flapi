@@ -14,10 +14,17 @@ The YAML `app_type` setting still defaults to `flask`.
 
 ### Added
 
+Select the experimental Robyn backend with `app_type: robyn` after installing
+`ionbus-flapi[robyn]`. It serves pages, APIs and LiveData without Flask or
+FastAPI. Dash is unavailable on Robyn.
+
 `ionbus-flapi-flask-dash` installs Flask, Waitress and Dash without FastAPI.
 The matching pip command is `pip install "ionbus-flapi[flask,dash]"`.
 
 ### Fixes
+
+The index now renders ungrouped routes on all backends and respects
+`show_in_dir=False` for hidden routes.
 
 Unknown URLs now return HTTP 404 on Flask and FastAPI while retaining the
 custom error page and home link.
