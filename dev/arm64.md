@@ -19,7 +19,8 @@ pixi install --manifest-path dev/pixi.toml --platform win-64
 pixi run --manifest-path dev/pixi.toml --platform win-64 python -c "import sysconfig, flask, fastapi, dash, robyn, pyarrow, ionbus_utils; print(sysconfig.get_platform(), robyn.__version__)"
 ```
 
-Expect `win-amd64 0.88.0`. The dependency set resolved for `win-64`.
+Expect `win-amd64` and a Robyn 0.88.x version. The original dependency set
+resolved with 0.88.0 for `win-64`.
 Execution under Windows ARM64 emulation has not been tested.
 
 ## Native Windows ARM64

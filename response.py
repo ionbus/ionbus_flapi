@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import socket
 from datetime import datetime, timedelta
+from html import escape
 from typing import TYPE_CHECKING, Any, Callable, ClassVar, Iterable
 
 from ionbus_utils.exceptions import exception_to_string
@@ -194,7 +195,7 @@ class AuthenticationError(RuntimeError):
         return (
             "<head><title>Authentication Failed</title></head>"
             f"Authentication failed. Ensure your account "
-            f"({self.user_email}) has access to this page."
+            f"({escape(str(self.user_email))}) has access to this page."
         )
 
 
@@ -280,7 +281,11 @@ class Endpoint:
 
         if not host_from:
             raise BadAccessError()
-        if not username or socket.gethostname() not in host_from:
+        if (
+            not username
+            or "," in username
+            or socket.gethostname() not in host_from
+        ):
             raise AuthenticationError(username, host_from)
         return username
 
@@ -375,9 +380,7 @@ def wrap_robyn_func(
     def dispatch(request):
         req = HTTPRequest.from_robyn(request)
         try:
-            result = _run_and_verify_proxy(
-                endpoint, req, raise_on_denial=True
-            )
+            result = _run_and_verify_proxy(endpoint, req)
             code = status
         except (AuthenticationError, BadAccessError) as error:
             result = error.error_page()
@@ -433,9 +436,14 @@ def wrap_flask_func(
 
     def inner_func() -> Any:
         http_request = HTTPRequest.from_flask()
-        return _run_and_verify_proxy(
-            FlaskEndpoint(name, func, json_return), http_request
-        )
+        try:
+            return _run_and_verify_proxy(
+                FlaskEndpoint(name, func, json_return), http_request
+            )
+        except (AuthenticationError, BadAccessError) as error:
+            from flask import Response
+
+            return Response(error.error_page(), status=403)
 
     return inner_func
 
@@ -451,9 +459,14 @@ def wrap_fastapi_func(
 
     async def inner_func(request: Request) -> Response:
         http_request = await HTTPRequest.from_fastapi(request)
-        return _run_and_verify_proxy(
-            FastAPIEndpoint(name, func, json_return), http_request
-        )
+        try:
+            return _run_and_verify_proxy(
+                FastAPIEndpoint(name, func, json_return), http_request
+            )
+        except (AuthenticationError, BadAccessError) as error:
+            from fastapi.responses import HTMLResponse
+
+            return HTMLResponse(error.error_page(), status_code=403)
 
     # FastAPI inspects the actual types. Deferred annotations cannot
     # resolve imports that are local to this factory.
@@ -465,16 +478,9 @@ def wrap_fastapi_func(
 def _run_and_verify_proxy(
     endpoint_func: Endpoint,
     request: HTTPRequest,
-    *,
-    raise_on_denial: bool = False,
 ) -> Any:
-    """Verify request came from reputable source, then run endpoint."""
-    try:
-        request.user = endpoint_func.verify_request(request)
-    except (AuthenticationError, BadAccessError) as e:
-        if raise_on_denial:
-            raise
-        return e.error_page()
+    """Verify the proxy identity before running the endpoint."""
+    request.user = endpoint_func.verify_request(request)
 
     set_request_context(request)
     return endpoint_func()

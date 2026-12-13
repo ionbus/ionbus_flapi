@@ -433,7 +433,7 @@ class FastAPIRoutingProvider(RoutingProvider):
             from a2wsgi import WSGIMiddleware
             from dash import Dash
         except ImportError as exc:
-            raise InitializationError.dependency("dash", exc) from exc
+            raise InitializationError.dependency("fastapi-dash", exc) from exc
 
         if external_stylesheets is None:
             external_stylesheets = [prepare_url("/static/base.css")]

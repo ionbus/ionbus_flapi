@@ -21,4 +21,4 @@ ipython
 build
 twine
 pyarrow==26.0.1
-robyn==0.88.0
+robyn>=0.88.0,<0.89

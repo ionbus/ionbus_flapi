@@ -29,7 +29,7 @@ class InitializationError(FlapiError):
             )
         package = {
             "flask,dash": "ionbus-flapi-flask-dash",
-            "dash": "ionbus-flapi-all",
+            "fastapi-dash": "ionbus-flapi-all",
         }.get(extra, f"ionbus-flapi-{extra}")
         return cls(
             f"Cannot load {extra!r} dependencies ({error}). "

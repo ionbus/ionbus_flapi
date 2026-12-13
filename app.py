@@ -120,6 +120,10 @@ class FlaskFlapiApp(FlapiApp):
             root_path=root_path,
             static_url_path=prepare_url("/static"),
         )
+        if self.use_proxy:
+            from ionbus_flapi.proxy import check_flask_proxy
+
+            self.app.before_request(check_flask_proxy)
         self.app.register_error_handler(404, self.custom_404_handler)
         set_app_name("Flask")
 
@@ -163,7 +167,7 @@ class FlaskFlapiApp(FlapiApp):
             "404 Not Found",
             partial(_not_found_handler, excp),
         )()
-        return response, 404
+        return response, 403 if response.status_code == 403 else 404
 
     def get_app(self) -> Flask:
         return self.app
@@ -179,6 +183,10 @@ class FastAPIFlapiApp(FlapiApp):
 
         super().__init__()
         self.app = FastAPI(exception_handlers={404: self.custom_404_handler})
+        if self.use_proxy:
+            from ionbus_flapi.proxy import FastAPIProxy
+
+            self.app.add_middleware(FastAPIProxy)
         set_app_name("FastAPI")
 
     @property
@@ -210,16 +218,12 @@ class FastAPIFlapiApp(FlapiApp):
     @staticmethod
     async def custom_404_handler(request: Request, excp: Any) -> HTMLResponse:
         """Handle 404 errors with custom page."""
-        from fastapi.responses import HTMLResponse
-
         response = await wrap_fastapi_func(
             "404 Not Found",
             partial(_not_found_handler, excp),
         )(request)
-        if isinstance(response, str):
-            # Proxy verification errors return the HTML directly.
-            return HTMLResponse(response, status_code=404)
-        response.status_code = 404
+        if response.status_code != 403:
+            response.status_code = 404
         return response
 
     def get_app(self) -> FastAPI:

@@ -23,8 +23,9 @@ the selected server and its dependencies.
 | `flask` | `ionbus-flapi-flask` | `ionbus-flapi[flask]` | Flask and Waitress |
 | `flask` | `ionbus-flapi-flask-dash` | `ionbus-flapi[flask,dash]` | Flask, Waitress and Dash |
 | `fastapi` | `ionbus-flapi-fastapi` | `ionbus-flapi[fastapi]` | FastAPI, Uvicorn and python-multipart |
-| `robyn` (experimental) | Core plus separately installed Robyn | `ionbus-flapi[robyn]` | Robyn 0.88.0 |
-| `robyn` with Dash (experimental) | Core plus separately installed Robyn and Dash | `ionbus-flapi[robyn,dash]` | Robyn, Dash, Flask and a2wsgi |
+| `fastapi` with Dash | `ionbus-flapi-all` | `ionbus-flapi[fastapi-dash]` | FastAPI, Uvicorn, python-multipart, Dash, Flask and a2wsgi |
+| `robyn` (experimental) | Core plus separately installed Robyn | `ionbus-flapi[robyn]` | Robyn 0.88.x |
+| `robyn` with Dash (experimental) | Core plus separately installed Robyn and Dash | `ionbus-flapi[robyn,dash]` | Robyn, Dash and Flask |
 | `flask` or `fastapi` | `ionbus-flapi-all` | `ionbus-flapi[all]` | Flask, FastAPI, Dash and a2wsgi |
 
 For example, to run with `app_type: fastapi`, choose one command below.
@@ -56,20 +57,42 @@ proxy headers receives HTTP 403.
 
 For Flask with Dash, use `pixi add ionbus::ionbus-flapi-flask-dash`,
 `conda install -c ionbus -c conda-forge ionbus-flapi-flask-dash`, or
-`pip install "ionbus-flapi[flask,dash]"`. The pip `dash` extra also
-installs `a2wsgi`, which only the FastAPI integration needs.
+`pip install "ionbus-flapi[flask,dash]"`. The pip `dash` extra
+installs Dash without the FastAPI adapter.
 
 For FastAPI with Dash, use `ionbus-flapi-all` with Conda or Pixi, or
-`pip install "ionbus-flapi[fastapi,dash]"`. Dash brings in Flask even on
+`pip install "ionbus-flapi[fastapi-dash]"`. When upgrading, replace
+`[fastapi,dash]` with `[fastapi-dash]` to include `a2wsgi`. The `all`
+extra still includes it. Dash brings in Flask even on
 FastAPI, where Flapi uses `a2wsgi` to mount the Dash application because
 Starlette deprecated its WSGI middleware. Check
 `get_flapi().supports_dash` after initialization before importing and
 registering optional Dash endpoints. The example server does this automatically.
 
+### Request behavior
+
+Flapi uses the last value of each repeated query parameter on every
+backend. For `?z=1&z=2`, both `get_request_context().args["z"]` and
+`get_request_context().query_params["z"]` return `"2"`. This changes
+the previous Flask behavior. Native framework request objects retain
+their own query APIs.
+
+When `use_proxy: true`, configure a trusted reverse proxy to supply
+`X-Forwarded-Host` and the authenticated `X-Webauth-User`. Restrict direct
+access to the backend and strip client-supplied identity and forwarding
+headers, including underscore variants, before setting these values.
+Flapi relies on the proxy to authenticate the user.
+
+Denied requests return HTTP 403 on all backends, including direct Dash
+pages, assets, callbacks and LiveData streams. Flask and FastAPI apply
+the check to all HTTP routes, including static files and FastAPI docs.
+Robyn's native static directory is served separately. Keep private files
+out of that directory. Ambiguous comma-separated usernames are rejected.
+
 ### Development environment
 
 The default `flapi_312` setup includes Flask, Waitress, FastAPI, Uvicorn,
-Dash, a2wsgi, Robyn 0.88.0, the example dependencies and development tools.
+Dash, a2wsgi, Robyn 0.88.x, the example dependencies and development tools.
 All commands below use prebuilt packages. Run them from the Flapi checkout
 (`cd ionbus_flapi` in the example server).
 
@@ -104,7 +127,7 @@ Robyn 0.88.0. Windows does not use uvloop.
 
 ```sh
 pixi add "uvloop=0.22.1"
-pixi add --pypi "robyn==0.88.0"
+pixi add --pypi "robyn>=0.88.0,<0.89"
 ```
 
 **Windows ARM64.** Follow the [ARM64 installation guide](dev/arm64.md).
@@ -384,15 +407,15 @@ example server automatically registers its Dash demo when available.
 
 Robyn passes requests to Dash's Flask WSGI app in the same process.
 Only Robyn listens for connections. No Flask app or Dash workers are
-created until the first Dash endpoint is registered. The shared `dash`
-extra installs a2wsgi, though the Robyn adapter does not use it.
+created until the first Dash endpoint is registered.
 
 Dash gets a separate pool with `max_threads` workers and the same number
 of pending slots. Excess requests return HTTP 503. Responses are buffered
 in memory, so avoid large downloads and streaming responses. Multipart
 requests on Dash routes return HTTP 415. Standard JSON callbacks and
 base64 uploads use the normal Dash protocol. With `use_proxy` enabled,
-direct Dash routes on Robyn use the same proxy check as Flapi pages.
+direct Dash routes use the same proxy check as Flapi pages on all three
+backends.
 
 For a Dash app beside the wrapper page, use `DashComponent("chart")`.
 To specify a path from the site root, include the public prefix, as in

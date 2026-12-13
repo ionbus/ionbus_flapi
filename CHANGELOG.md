@@ -2,7 +2,16 @@
 
 ## Unreleased
 
-### Breaking change
+### Breaking changes
+
+- For FastAPI with Dash, replace the pip extra `[fastapi,dash]` with
+  `[fastapi-dash]`. Only the FastAPI integration needs `a2wsgi`.
+  The `all` extra still installs it. Conda packages are unchanged.
+- With `use_proxy` enabled, Flask and FastAPI now verify direct Dash
+  requests, LiveData and other HTTP routes before dispatch. Denied
+  requests return HTTP 403, including requests for missing paths.
+- Flapi's Flask query dictionaries now keep the last value of a repeated
+  parameter, matching FastAPI and Robyn.
 
 The base `ionbus-flapi` package no longer installs Flask, FastAPI, Dash or
 their server dependencies. To keep both servers and Dash, use
@@ -23,6 +32,13 @@ Dash support on the same port.
 The matching pip command is `pip install "ionbus-flapi[flask,dash]"`.
 
 ### Fixes
+
+The Dash bridge forwards only the selected proxy identity. Alternate
+header spellings can no longer contribute additional identity values
+during WSGI conversion.
+
+Robyn installations accept patch releases from 0.88.0 up to, but
+excluding, 0.89.
 
 Dash iframes opened through a wrapper URL ending in a slash now resolve
 sibling app names correctly. Site-root paths retain their leading slash.

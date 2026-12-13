@@ -58,7 +58,7 @@ def check_backend(backend, config):
     assert not server.supports_dash
     with pytest.raises(flapi.InitializationError) as missing_dash:
         flapi.register_dash_endpoint("demo", "plot")
-    extra = "flask,dash" if backend == "flask" else "dash"
+    extra = "flask,dash" if backend == "flask" else "fastapi-dash"
     suffix = "flask-dash" if backend == "flask" else "all"
     assert f"ionbus-flapi[{extra}]" in str(missing_dash.value)
     assert f"pixi add ionbus::ionbus-flapi-{suffix}" in str(

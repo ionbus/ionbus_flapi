@@ -28,12 +28,12 @@ python-build = "*"
 twine = "*"
 
 [target.win-64.dependencies]
-robyn = "==0.88.0"
+robyn = ">=0.88.0,<0.89"
 libblas = { version = "*", build = "*openblas" }
 liblapack = { version = "*", build = "*openblas" }
 
 [target.linux-64.dependencies]
-robyn = "==0.88.0"
+robyn = ">=0.88.0,<0.89"
 libblas = { version = "*", build = "*openblas" }
 liblapack = { version = "*", build = "*openblas" }
 
@@ -42,7 +42,7 @@ liblapack = { version = "*", build = "*openblas" }
 uvloop = "==0.22.1"
 
 [target.osx-arm64.pypi-dependencies]
-robyn = "==0.88.0"
+robyn = ">=0.88.0,<0.89"
 
 [pypi-options]
 no-build = true

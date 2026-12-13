@@ -97,12 +97,12 @@ class HTTPRequest:
         req.request_provider = RequestProvider.Flask
         req.request = flask.request
 
-        req.query_params = dict(flask.request.args)
+        # Match FastAPI and Robyn when a query key occurs more than once.
+        req.query_params = dict(flask.request.args.items(multi=True))
         req.path_params = (
             flask.request.view_args if flask.request.view_args else {}
         )
-        req.args = req.path_params
-        req.args.update(req.query_params)
+        req.args = {**req.path_params, **req.query_params}
 
         req.method = flask.request.method
         req.full_url = flask.request.url
@@ -111,6 +111,9 @@ class HTTPRequest:
         req.base_path = flask.request.path
         req.url_root = flask.request.url_root
         req.headers = {x.lower(): y for x, y in flask.request.headers.items()}
+        # WSGI exposes HTTP_REMOTE_USER as Remote-User.
+        if "remote-user" in req.headers:
+            req.headers["remote_user"] = req.headers["remote-user"]
         req.username = cls.get_username(req)
         req.username_extra = cls.usually_get_username(req)
         req.form_data = dict(flask.request.form)
@@ -139,8 +142,7 @@ class HTTPRequest:
 
         req.query_params = dict(request.query_params.items())
         req.path_params = dict(request.path_params.items())
-        req.args = req.path_params
-        req.args.update(req.query_params)
+        req.args = {**req.path_params, **req.query_params}
 
         req.method = request.method
         req.url_root = request.url.netloc

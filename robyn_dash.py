@@ -13,6 +13,7 @@ from werkzeug.http import is_hop_by_hop_header
 from werkzeug.test import EnvironBuilder, run_wsgi_app
 
 from ionbus_flapi.config import get_config
+from ionbus_flapi.proxy import checked_headers
 from ionbus_flapi.request import HTTPRequest, set_request_context
 from ionbus_flapi.response import (
     AuthenticationError,
@@ -47,23 +48,23 @@ def _dispatch(server, address, request):
         proto = req.headers.get("x-forwarded-proto", "").split(",")[0].strip()
         if proto in ("http", "https"):
             scheme = proto
-    # Werkzeug combines repeated fields with commas in the WSGI environ.
-    # Use Flapi's semicolon-joined cookies and the verified proxy values.
+    # Preserve ordinary repeated fields. Use the semicolon-joined cookies
+    # and the same content type that the multipart check saw.
     headers = []
-    raw = request.headers
-    for key, value in req.headers.items():
-        if key in ("host", "content-length") or is_hop_by_hop_header(key):
+    single = {"cookie", "authorization", "content-type"}
+    for key, value in checked_headers(
+        request.headers.multi_items(), req.headers, req.username
+    ):
+        canonical = key.lower().replace("_", "-")
+        if canonical in ("host", "content-length") or is_hop_by_hop_header(
+            canonical
+        ):
             continue
-        if key in (
-            "cookie",
-            "authorization",
-            "content-type",
-            "x-webauth-user",
-            "remote_user",
-        ) or key.startswith("x-forwarded-"):
+        if canonical not in single:
             headers.append((key, value))
-        else:
-            headers.extend((key, item) for item in raw.get_all(key))
+    for key in single:
+        if key in req.headers:
+            headers.append((key, req.headers[key]))
     with closing(
         EnvironBuilder(
             path=path,
