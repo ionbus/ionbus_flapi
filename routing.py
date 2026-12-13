@@ -341,10 +341,45 @@ class FlaskRoutingProvider(RoutingProvider):
 class RobynRoutingProvider(RoutingProvider):
     """Register Flapi endpoints on Robyn."""
 
-    def register_dash_endpoint(self, *args, **kwargs):
-        from ionbus_flapi.errors import InitializationError
+    def register_dash_endpoint(
+        self,
+        group: str,
+        name: str,
+        *args,
+        ep_description: str | None = None,
+        show_in_dir: bool = False,
+        show_in_dropdown: bool | None = None,
+        external_stylesheets: list[str] | None = None,
+        **kwargs,
+    ) -> Dash:
+        try:
+            from dash import Dash
+            from ionbus_flapi.robyn_dash import DashPool
+        except ImportError as exc:
+            raise InitializationError.dependency("robyn,dash", exc) from exc
 
-        raise InitializationError("Dash is not supported on Robyn.")
+        address = self.register_url(
+            name,
+            group,
+            ep_description=ep_description,
+            show_in_dir=show_in_dir,
+            show_in_dropdown=show_in_dropdown,
+            use_trailing_slash=True,
+        )
+        if external_stylesheets is None:
+            external_stylesheets = [prepare_url("/static/base.css")]
+        dash_app = Dash(
+            __name__,
+            *args,
+            server=True,
+            url_base_pathname=address,
+            external_stylesheets=external_stylesheets,
+            **kwargs,
+        )
+        if FLAPI_APP.dash_pool is None:
+            FLAPI_APP.dash_pool = DashPool(FLAPI_APP.max_threads)
+        FLAPI_APP.dash_pool.mount(FLAPI_APP.app, address, dash_app.server)
+        return dash_app
 
     @staticmethod
     def register_endpoint_page(

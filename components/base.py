@@ -6,9 +6,11 @@ Base component classes for building HTML content.
 from __future__ import annotations
 
 import base64
+from html import escape
 from pathlib import Path
 from threading import Lock
 from typing import TYPE_CHECKING, Any, ClassVar
+from urllib.parse import urlencode
 
 import plotly
 import plotly.graph_objects as go
@@ -212,19 +214,32 @@ class DashComponent(BaseComponent):
         width: str = "100%",
         **kwargs: Any,
     ):
+        self._sibling = "/" not in address.rstrip("/")
         self.address = address.strip("/") + "/"
         self.height = height
         self.width = width
         # Add any additional kwargs as URL parameters
         if kwargs:
-            params = "&".join(f"{k}={v}" for k, v in kwargs.items())
-            self.address += "?" + params
+            self.address += "?" + urlencode(kwargs)
             # Don't pass these to parent
             kwargs = {}
         super().__init__(page, name)
 
     def get_html(self) -> str:
+        from ionbus_flapi.errors import NoContextError
+        from ionbus_flapi.request import get_request_context
+
+        address = self.address
+        if self._sibling:
+            # Resolve beside the wrapper even when its URL ends in a slash.
+            try:
+                path = get_request_context().base_path
+            except NoContextError:
+                pass
+            else:
+                parent = path.strip("/").rpartition("/")[0]
+                address = "/" + (parent + "/" if parent else "") + address
         return (
             f'<iframe width="{self.width}" height="{self.height}" '
-            f'src="{self.address}"></iframe>'
+            f'src="{escape(address)}"></iframe>'
         )

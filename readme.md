@@ -24,6 +24,7 @@ the selected server and its dependencies.
 | `flask` | `ionbus-flapi-flask-dash` | `ionbus-flapi[flask,dash]` | Flask, Waitress and Dash |
 | `fastapi` | `ionbus-flapi-fastapi` | `ionbus-flapi[fastapi]` | FastAPI, Uvicorn and python-multipart |
 | `robyn` (experimental) | Core plus separately installed Robyn | `ionbus-flapi[robyn]` | Robyn 0.88.0 |
+| `robyn` with Dash (experimental) | Core plus separately installed Robyn and Dash | `ionbus-flapi[robyn,dash]` | Robyn, Dash, Flask and a2wsgi |
 | `flask` or `fastapi` | `ionbus-flapi-all` | `ionbus-flapi[all]` | Flask, FastAPI, Dash and a2wsgi |
 
 For example, to run with `app_type: fastapi`, choose one command below.
@@ -42,7 +43,7 @@ Set `app_type: robyn` in YAML. Neither `all` package includes Robyn yet.
 
 Robyn runs one process with one worker and uses `max_threads` for
 synchronous Flapi handlers. It supports HTML, JSON, forms, static files
-and LiveData without Flask or FastAPI. Dash is disabled on Robyn.
+and LiveData without Flask or FastAPI. Dash is optional.
 Use parsed fields for multipart forms. Robyn exposes a partial multipart
 body and Flapi reconstructs query strings from decoded pairs, so avoid
 relying on exact wire bytes for those inputs.
@@ -369,6 +370,23 @@ my_project/
 ```
 
 ## Dash Integration
+
+For experimental Dash support on Robyn, run
+`python -m pip install ".[robyn,dash]"` from this checkout. Use
+`app_type: robyn` and register Dash endpoints as shown below. The
+example server automatically registers its Dash demo when available.
+
+Robyn passes requests to Dash's Flask WSGI app in the same process.
+Only Robyn listens for connections. No Flask app or Dash workers are
+created until the first Dash endpoint is registered. The shared `dash`
+extra installs a2wsgi, though the Robyn adapter does not use it.
+
+Dash gets a separate pool with `max_threads` workers and the same number
+of pending slots. Excess requests return HTTP 503. Responses are buffered
+in memory, so avoid large downloads and streaming responses. Multipart
+requests on Dash routes return HTTP 415. Standard JSON callbacks and
+base64 uploads use the normal Dash protocol. With `use_proxy` enabled,
+direct Dash routes on Robyn use the same proxy check as Flapi pages.
 
 Embed interactive Dash apps within Flapi pages:
 

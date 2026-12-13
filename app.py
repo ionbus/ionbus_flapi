@@ -243,8 +243,18 @@ class RobynFlapiApp(FlapiApp):
         config.disable_openapi = True
         self.app = Robyn(__file__, config=config)
         self.executor = ThreadPoolExecutor(max_workers=self.max_threads)
+        self.dash_pool = None
         self.app.shutdown_handler(begin_shutdown)
         set_app_name("Robyn")
+
+    @property
+    def supports_dash(self) -> bool:
+        try:
+            from dash import Dash  # noqa: F401
+            from flask import Flask  # noqa: F401
+        except ImportError:
+            return False
+        return True
 
     @staticmethod
     def server_type() -> str:
@@ -307,6 +317,8 @@ class RobynFlapiApp(FlapiApp):
                 else:
                     os.environ[key] = value
             begin_shutdown()
+            if self.dash_pool is not None:
+                self.dash_pool.close()
             self.executor.shutdown(wait=False)
 
 

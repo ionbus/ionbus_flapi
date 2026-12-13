@@ -22,9 +22,7 @@ def test_robyn_without_prefix(monkeypatch):
     flapi.initialize({"app_type": "robyn"})
     server = flapi.get_flapi()
     assert server.server_type() == "Robyn"
-    assert not server.supports_dash
-    with pytest.raises(flapi.InitializationError, match="Robyn"):
-        flapi.register_dash_endpoint("demo", "plot")
+    assert server.dash_pool is None
 
     flapi.register_endpoint(None, "hello", lambda: "Hello", show_in_dir=False)
     flapi.register_api_endpoint(
@@ -56,3 +54,114 @@ def test_robyn_without_prefix(monkeypatch):
     error = client.get("/bad")
     assert error.status_code == 422
     assert error.json() == {"message": "bad input"}
+
+
+def test_dash_transport(monkeypatch):
+    pytest.importorskip("dash")
+    from dash import html
+    from flask import Response, request
+    from robyn.testing import TestClient
+
+    import ionbus_flapi as flapi
+    from ionbus_flapi.routing import URLreg
+
+    monkeypatch.setattr(URLreg, "address_set", set())
+    monkeypatch.setattr(URLreg, "endpoints", {})
+    flapi.initialize({"app_type": "robyn"})
+    server = flapi.get_flapi()
+    dash = flapi.register_dash_endpoint("demo", "plot")
+    dash.layout = html.Div("Dashboard")
+    root = "/demo/plot/"
+
+    @dash.server.post(root + "echo")
+    def echo():
+        assert request.remote_addr == "127.0.0.1"
+        assert request.cookies["session"] == "abc"
+        assert request.args["q"] == "a +"
+        response = Response(
+            request.get_data(),
+            status=201,
+            mimetype="application/octet-stream",
+        )
+        response.set_cookie("one", "1")
+        response.set_cookie("two", "2")
+        return response
+
+    @dash.server.get(root + "redirect")
+    def redirect():
+        return "", 307, {"Location": root + "?a=1"}
+
+    try:
+        client = TestClient(server.app)
+        payload = bytes(range(256)) * 4096
+        response = client.post(
+            root + "echo",
+            body=payload,
+            headers={
+                "cookie": "session=abc",
+                "content-type": "application/octet-stream",
+            },
+            query_params={"q": "a+%2B"},
+        )
+        assert response.status_code == 201
+        assert response.content == payload
+        assert response.headers.get_all("set-cookie") == [
+            "one=1; Path=/",
+            "two=2; Path=/",
+        ]
+        redirect_response = client.get(root + "redirect")
+        assert redirect_response.status_code == 307
+        assert redirect_response.headers.get("location") == root + "?a=1"
+        assert (
+            client.post(
+                root + "echo", headers={"content-type": "multipart/form-data"}
+            ).status_code
+            == 415
+        )
+    finally:
+        server.dash_pool.close()
+
+
+def test_cancelled_dash_work_keeps_capacity(monkeypatch):
+    import asyncio
+    import threading
+    from types import SimpleNamespace
+
+    pytest.importorskip("dash")
+    from ionbus_flapi import robyn_dash
+
+    started = threading.Event()
+    release = threading.Event()
+    pool = robyn_dash.DashPool(1)
+    routes = {}
+
+    def register(method, path, handler):
+        routes[method, path] = handler
+
+    def slow(server, address, request):
+        started.set()
+        assert release.wait(timeout=5)
+        return request
+
+    monkeypatch.setattr(robyn_dash, "_dispatch", slow)
+    pool.mount(SimpleNamespace(add_route=register), "/demo/", None)
+    handle = routes["GET", "/demo/"]
+
+    async def exercise():
+        first = asyncio.create_task(handle("first"))
+        assert await asyncio.to_thread(started.wait, 2)
+        first.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await first
+        second = asyncio.create_task(handle("second"))
+        await asyncio.sleep(0)
+        assert (await handle("overflow")).status_code == 503
+        release.set()
+        assert await second == "second"
+        assert await handle("next") == "next"
+
+    try:
+        asyncio.run(exercise())
+    finally:
+        release.set()
+        pool.close()
