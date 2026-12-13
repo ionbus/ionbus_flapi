@@ -17,7 +17,7 @@ requirements:
   host:
     - python >=3.9,<3.14
     - pip
-    - setuptools
+    - setuptools >=77.0.3
   run:
     - python >=3.9,<3.14
     - ionbus-utils
@@ -81,6 +81,25 @@ outputs:
     about:
       summary: Flapi with FastAPI and Uvicorn
 
+  - name: ionbus-flapi-robyn
+    build:
+      noarch: generic
+    requirements:
+      run:
+        - {{ pin_subpackage('ionbus-flapi', exact=True) }}
+        - robyn >=0.88.0,<0.89
+    # The metapackage is portable. Only run its native smoke test where
+    # conda-forge supplies the compiled Robyn dependency.
+{% if target_platform in ("linux-64", "win-64", "osx-64") %}
+    test:
+      files:
+        - check_backend.py
+      commands:
+        - python check_backend.py robyn robyn
+{% endif %}
+    about:
+      summary: Flapi with the experimental Robyn backend
+
   - name: ionbus-flapi-all
     build:
       noarch: generic
@@ -102,8 +121,8 @@ about:
   home: https://github.com/ionbus/ionbus_flapi
   license: MIT
   license_family: MIT
-  summary: Low-code framework for building Flask and FastAPI web applications
+  summary: Low-code framework for Flask, FastAPI and Robyn web applications
   dev_url: https://github.com/ionbus/ionbus_flapi
   doc_url: https://github.com/ionbus/ionbus_flapi/blob/main/readme.md
   description: |
-    A low-code framework for building web applications with Flask and FastAPI.
+    A low-code framework for building web applications with Flask, FastAPI and Robyn.

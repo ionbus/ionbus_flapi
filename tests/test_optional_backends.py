@@ -41,8 +41,9 @@ def check_backend(backend, config):
     assert backend not in sys.modules
     with pytest.raises(
         flapi.InitializationError, match=r"ionbus-flapi\[robyn\]"
-    ):
+    ) as missing_robyn:
         flapi.initialize({"app_type": "robyn"})
+    assert "ionbus-flapi-robyn" in str(missing_robyn.value)
     with pytest.raises(
         flapi.InitializationError, match=rf"ionbus-flapi\[{other}\]"
     ) as missing:

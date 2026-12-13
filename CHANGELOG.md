@@ -6,7 +6,7 @@
 
 - For FastAPI with Dash, replace the pip extra `[fastapi,dash]` with
   `[fastapi-dash]`. Only the FastAPI integration needs `a2wsgi`.
-  The `all` extra still installs it. Conda packages are unchanged.
+  The `all` extra still installs it. Existing Conda bundles are unchanged.
 - With `use_proxy` enabled, Flask and FastAPI now verify direct Dash
   requests, LiveData and other HTTP routes before dispatch. Denied
   requests return HTTP 403, including requests for missing paths.
@@ -14,7 +14,7 @@
   parameter, matching FastAPI and Robyn.
 
 The base `ionbus-flapi` package no longer installs Flask, FastAPI, Dash or
-their server dependencies. To keep both servers and Dash, use
+their server dependencies. To keep Flask, FastAPI and Dash, use
 `ionbus-flapi-all` with Conda or Pixi, or `ionbus-flapi[all]` with pip.
 For one server, install `ionbus-flapi-flask` or `ionbus-flapi-fastapi`
 with Conda or Pixi. These correspond to the pip extras `[flask]` and
@@ -22,6 +22,14 @@ with Conda or Pixi. These correspond to the pip extras `[flask]` and
 The YAML `app_type` setting still defaults to `flask`.
 
 ### Added
+
+The new `ionbus-flapi-robyn` Conda metapackage installs Flapi and Robyn
+where conda-forge supplies a compatible binary. The pip and Conda `all`
+bundles still include Flask, FastAPI and Dash. Requiring Robyn would
+block installation on platforms such as Apple Silicon with Conda.
+For all three servers and Dash, use `ionbus-flapi[all,robyn]` or combine
+`ionbus-flapi-all` and `ionbus-flapi-robyn`. See the
+[platform instructions](readme.md#why-robyn-is-separate).
 
 Select the experimental Robyn backend with `app_type: robyn` after installing
 `ionbus-flapi[robyn]`. It serves pages, APIs and LiveData without Flask or

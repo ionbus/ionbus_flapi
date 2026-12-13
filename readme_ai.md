@@ -7,6 +7,11 @@ for backend work. On Windows ARM, check [native wheel availability and
 fallbacks](dev/arm64.md). Windows 11 can run the Intel Windows Pixi
 environment under x64 emulation. Keep package installation binary-only.
 
+The pip `[all]` extra and Conda `ionbus-flapi-all` install Flask, FastAPI
+and Dash. Robyn stays opt-in because its binaries are platform-specific.
+For all three backends and Dash, see the [installation options](readme.md#why-robyn-is-separate).
+The `flapi_312` development environment includes Robyn.
+
 ## Overview
 
 Flapi is a low-code web framework. Key files:

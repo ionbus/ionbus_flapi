@@ -8,8 +8,8 @@ from ionbus_flapi import get_flapi, initialize
 backend, package = sys.argv[1:]
 initialize({"app_type": backend})
 assert get_flapi().server_type().lower() == backend
-if package != "all":
-    other = "fastapi" if backend == "flask" else "flask"
+expected = {"flask", "fastapi"} if package == "all" else {backend}
+for other in {"flask", "fastapi", "robyn"} - expected:
     assert find_spec(other) is None, f"Unexpected {other} in {package}"
 if package in {"all", "flask-dash"}:
     assert get_flapi().supports_dash

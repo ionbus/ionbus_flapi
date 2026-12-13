@@ -5,6 +5,11 @@ human-facing webpages and JSON APIs. It supports Flask, FastAPI and experimental
 
 ## Installation
 
+**`all` means Flask, FastAPI and Dash on both pip and Conda.** Robyn is
+an optional third backend. Use `ionbus-flapi[all,robyn]` with pip for all
+three servers and Dash. See [why Robyn is separate](#why-robyn-is-separate)
+for platform-specific commands.
+
 **Upgrading?** The base package now installs only shared dependencies.
 Update your environment files before recreating an environment. For the
 previous set of servers and Dash, replace `ionbus-flapi` with
@@ -24,9 +29,10 @@ the selected server and its dependencies.
 | `flask` | `ionbus-flapi-flask-dash` | `ionbus-flapi[flask,dash]` | Flask, Waitress and Dash |
 | `fastapi` | `ionbus-flapi-fastapi` | `ionbus-flapi[fastapi]` | FastAPI, Uvicorn and python-multipart |
 | `fastapi` with Dash | `ionbus-flapi-all` | `ionbus-flapi[fastapi-dash]` | FastAPI, Uvicorn, python-multipart, Dash, Flask and a2wsgi |
-| `robyn` (experimental) | Core plus separately installed Robyn | `ionbus-flapi[robyn]` | Robyn 0.88.x |
-| `robyn` with Dash (experimental) | Core plus separately installed Robyn and Dash | `ionbus-flapi[robyn,dash]` | Robyn, Dash and Flask |
+| `robyn` (experimental) | `ionbus-flapi-robyn` where available | `ionbus-flapi[robyn]` | Robyn 0.88.x |
+| `robyn` with Dash (experimental) | `ionbus-flapi-robyn` plus `dash` where available | `ionbus-flapi[robyn,dash]` | Robyn, Dash and Flask |
 | `flask` or `fastapi` | `ionbus-flapi-all` | `ionbus-flapi[all]` | Flask, FastAPI, Dash and a2wsgi |
+| Any of the three | `ionbus-flapi-all` plus `ionbus-flapi-robyn` where available | `ionbus-flapi[all,robyn]` | Flask, FastAPI, Robyn, Dash and a2wsgi |
 
 For example, to run with `app_type: fastapi`, choose one command below.
 For Pixi, configure the `ionbus` and `conda-forge` channels in your workspace.
@@ -37,10 +43,64 @@ conda install -c ionbus -c conda-forge ionbus-flapi-fastapi
 pip install "ionbus-flapi[fastapi]"
 ```
 
-For development, use the [full Python 3.12 setup](#development-environment).
-It includes Robyn. To install only the Robyn backend from this checkout,
-run `python -m pip install ".[robyn]"` in the framework directory.
-Set `app_type: robyn` in YAML. Neither `all` package includes Robyn yet.
+### Why Robyn is separate
+
+The `all` bundle preserves the original Flask, FastAPI and Dash installation.
+Both package managers give it the same meaning so you can move an environment
+between pip and Conda without changing which servers it includes.
+
+Robyn requires a compiled binary for the target OS, CPU and Python version.
+The Flapi Conda metapackage is architecture-independent, but its Robyn
+dependency is platform-specific. For example, on Apple Silicon with Python
+3.12, PyPI supplies a Robyn 0.88 wheel and conda-forge has no matching
+build. Making Robyn mandatory would prevent Conda from installing `all`
+there, even for applications that use only Flask or FastAPI. Native Windows
+ARM64 also has [binary availability gaps](dev/arm64.md). Keeping Robyn
+optional avoids forcing a source build or emulation on existing users.
+
+#### Install all three servers and Dash
+
+Choose one of the following methods. Installing several backends still
+starts only the one selected by `app_type` in YAML.
+
+**pip** on a platform with compatible wheels
+
+```sh
+python -m pip install --only-binary=:all: "ionbus-flapi[all,robyn]"
+```
+
+For a local checkout before publication, run
+`python -m pip install ".[all,robyn]"` from the framework directory.
+For Robyn alone use `.[robyn]`.
+
+**Conda or Pixi** on Windows x64, Linux x64 or Intel macOS
+
+The package checks used Python 3.12. Other Python versions can work
+when conda-forge provides a matching Robyn 0.88 build.
+
+```sh
+conda install -c ionbus -c conda-forge ionbus-flapi-all ionbus-flapi-robyn
+```
+
+```sh
+pixi add ionbus::ionbus-flapi-all ionbus::ionbus-flapi-robyn
+```
+
+**Apple Silicon with Pixi** using the PyPI wheel for Robyn
+
+```sh
+pixi add ionbus::ionbus-flapi-all "uvloop=0.22.1"
+pixi add --pypi "robyn>=0.88.0,<0.89"
+```
+
+The uvloop pin keeps the Conda and PyPI requirements compatible with
+Robyn 0.88.0. For development, the [`flapi_312` manifest](#development-environment)
+already includes all three servers and Dash. It selects a Robyn binary
+for each supported platform independently of the published `all` bundle.
+
+### Selecting Robyn
+
+Set `app_type: robyn` in YAML to start Robyn.
 
 Robyn runs one process with one worker and uses `max_threads` for
 synchronous Flapi handlers. It supports HTML, JSON, forms, static files

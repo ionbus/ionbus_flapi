@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools==71.0.0", "wheel"]
+requires = ["setuptools>=77.0.3", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -36,6 +36,9 @@ fastapi-dash = ["ionbus-flapi[fastapi,dash]", "a2wsgi>=1.10.0"]
 test = [
   "ionbus-flapi[flask,fastapi]",
   "httpx",
+  "jinja2",
+  "packaging",
+  "tomli; python_version < '3.11'",
   "pytest>=7.0.0",
 ]
 dev = [

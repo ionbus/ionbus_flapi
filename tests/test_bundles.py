@@ -1,0 +1,84 @@
+"""Check the public bundle definitions without installing any packages."""
+
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+from jinja2 import Template
+from packaging.requirements import Requirement
+from packaging.specifiers import SpecifierSet
+
+if sys.version_info >= (3, 11):
+    import tomllib
+else:
+    import tomli as tomllib
+
+ROOT = Path(__file__).resolve().parents[1]
+BUNDLE = {
+    "flask",
+    "waitress",
+    "fastapi",
+    "uvicorn",
+    "python-multipart",
+    "dash",
+    "a2wsgi",
+}
+
+
+def test_pip_all_keeps_robyn_optional():
+    with (ROOT / "pyproject.toml").open("rb") as config:
+        project = tomllib.load(config)["project"]
+    extras = project["optional-dependencies"]
+
+    def dependencies(extra):
+        for entry in extras[extra]:
+            req = Requirement(entry)
+            if req.name == project["name"]:
+                for child in req.extras:
+                    yield from dependencies(child)
+            else:
+                yield req.name
+
+    assert set(dependencies("all")) == BUNDLE
+    assert set(dependencies("robyn")) == {"robyn"}
+
+
+@pytest.mark.parametrize(
+    "platform", ["linux-64", "osx-64", "win-64", "osx-arm64"]
+)
+def test_conda_all_keeps_robyn_optional(platform):
+    recipe = ROOT / "conda-recipe" / "meta.yaml"
+    rendered = Template(recipe.read_text(encoding="utf-8")).render(
+        environ={},
+        target_platform=platform,
+        pin_subpackage=lambda name, exact: name if exact else None,
+    )
+    outputs = {
+        item["name"]: item for item in yaml.safe_load(rendered)["outputs"]
+    }
+
+    def dependencies(name):
+        if name == "ionbus-flapi":
+            return
+        for entry in outputs[name]["requirements"]["run"]:
+            package = entry.split()[0]
+            if package in outputs:
+                yield from dependencies(package)
+            else:
+                yield package
+
+    assert set(dependencies("ionbus-flapi-all")) == BUNDLE
+    package = outputs["ionbus-flapi-robyn"]
+    assert set(dependencies(package["name"])) == {"robyn"}
+    core, robyn = package["requirements"]["run"]
+    assert core == "ionbus-flapi"
+    with (ROOT / "pyproject.toml").open("rb") as config:
+        extra = tomllib.load(config)["project"]["optional-dependencies"][
+            "robyn"
+        ][0]
+    assert SpecifierSet(robyn.split()[1]) == Requirement(extra).specifier
+    commands = package.get("test", {}).get("commands", [])
+    assert ("python check_backend.py robyn robyn" in commands) == (
+        platform != "osx-arm64"
+    )

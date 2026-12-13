@@ -23,9 +23,14 @@ class InitializationError(FlapiError):
     ) -> InitializationError:
         """Explain how to install a missing backend or Dash integration."""
         if extra in ("robyn", "robyn,dash"):
+            packages = "ionbus-flapi-robyn"
+            if extra == "robyn,dash":
+                packages += " dash"
             return cls(
                 f"Cannot load Robyn dependencies for {extra!r} ({error}). "
-                f'Use pip install "ionbus-flapi[{extra}]".'
+                f'Use pip install "ionbus-flapi[{extra}]" or, where '
+                f"conda-forge provides Robyn, conda install -c ionbus "
+                f"-c conda-forge {packages}."
             )
         package = {
             "flask,dash": "ionbus-flapi-flask-dash",

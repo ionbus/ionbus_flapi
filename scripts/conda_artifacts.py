@@ -10,6 +10,7 @@ PACKAGES = (
     "ionbus-flapi-flask",
     "ionbus-flapi-flask-dash",
     "ionbus-flapi-fastapi",
+    "ionbus-flapi-robyn",
     "ionbus-flapi-all",
 )
 
