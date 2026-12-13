@@ -122,6 +122,30 @@ class TestDashComponent:
         assert '<iframe' in html
         assert 'src="' in html
 
+    @pytest.mark.parametrize(
+        "wrapper", ["/demo/Dash/page", "/demo/Dash/page/"]
+    )
+    @pytest.mark.parametrize(
+        ("address", "expected"),
+        [
+            ("/demo/Dash/chart/", "/demo/Dash/chart/"),
+            ("/chart", "/chart/"),
+            ("chart", "/demo/Dash/chart/"),
+        ],
+    )
+    def test_dash_iframe_paths(self, monkeypatch, wrapper, address, expected):
+        from ionbus_flapi import request
+        from ionbus_flapi.components.base import DashComponent
+
+        context = request.HTTPRequest()
+        context.base_path = wrapper
+        monkeypatch.setattr(request, "get_request_context", lambda: context)
+        component = DashComponent(address, sector="a&b", mode="x+y")
+        assert (
+            f'src="{expected}?sector=a%26b&amp;mode=x%2By"'
+            in component.get_html()
+        )
+
     def test_dash_component_with_kwargs(self):
         """Test DashComponent with URL parameters."""
         from ionbus_flapi.components.base import DashComponent

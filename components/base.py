@@ -214,8 +214,12 @@ class DashComponent(BaseComponent):
         width: str = "100%",
         **kwargs: Any,
     ):
-        self._sibling = "/" not in address.rstrip("/")
-        self.address = address.strip("/") + "/"
+        # Keep root-relative paths rooted without creating a //host URL.
+        path = address.rstrip("/")
+        self._sibling = bool(path) and "/" not in path
+        if path.startswith("/"):
+            path = "/" + path.lstrip("/")
+        self.address = path + "/"
         self.height = height
         self.width = width
         # Add any additional kwargs as URL parameters

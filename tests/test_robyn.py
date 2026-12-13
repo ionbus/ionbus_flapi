@@ -77,6 +77,9 @@ def test_dash_transport(monkeypatch):
     def echo():
         assert request.remote_addr == "127.0.0.1"
         assert request.cookies["session"] == "abc"
+        assert request.cookies["theme"] == "dark"
+        assert flapi.get_request_context().cookies["session"] == "abc"
+        assert request.headers.getlist("X-Tag") == ["first, second"]
         assert request.args["q"] == "a +"
         response = Response(
             request.get_data(),
@@ -98,7 +101,8 @@ def test_dash_transport(monkeypatch):
             root + "echo",
             body=payload,
             headers={
-                "cookie": "session=abc",
+                "cookie": ["session=abc", "theme=dark"],
+                "x-tag": ["first", "second"],
                 "content-type": "application/octet-stream",
             },
             query_params={"q": "a+%2B"},

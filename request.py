@@ -194,7 +194,11 @@ class HTTPRequest:
         origin = f"{request.url.scheme}://{req.url_root}"
         req.base_url = origin + req.base_path
         req.full_url = origin + req.full_path
-        req.headers = {k.lower(): v for k, v in request.headers.items()}
+        headers = request.headers
+        req.headers = {k.lower(): v for k, v in headers.items()}
+        # Split Cookie fields use semicolons, unlike list-valued headers.
+        if "cookie" in req.headers:
+            req.headers["cookie"] = "; ".join(headers.get_all("cookie"))
         req.username = cls.get_username(req)
         req.username_extra = cls.usually_get_username(req)
         cookies = SimpleCookie()

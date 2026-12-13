@@ -25,7 +25,12 @@ The matching pip command is `pip install "ionbus-flapi[flask,dash]"`.
 ### Fixes
 
 Dash iframes opened through a wrapper URL ending in a slash now resolve
-sibling app names correctly. Query parameter values are URL-encoded.
+sibling app names correctly. Site-root paths retain their leading slash.
+Pass raw query parameter values to `DashComponent` because it now handles
+URL encoding.
+
+The Robyn Dash adapter preserves repeated request cookies and list-valued
+headers when forwarding requests to Flask.
 
 The index now renders ungrouped routes on all backends and respects
 `show_in_dir=False` for hidden routes.

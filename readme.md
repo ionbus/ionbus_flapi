@@ -48,6 +48,12 @@ Use parsed fields for multipart forms. Robyn exposes a partial multipart
 body and Flapi reconstructs query strings from decoded pairs, so avoid
 relying on exact wire bytes for those inputs.
 
+On Robyn, a `HEAD` request runs the registered `GET` handler and omits
+the response body. Keep side effects out of `GET` handlers. The shutdown
+endpoint ignores `HEAD`. Automatic `OPTIONS` responses also run the proxy
+check. With `use_proxy: true`, a browser preflight without the required
+proxy headers receives HTTP 403.
+
 For Flask with Dash, use `pixi add ionbus::ionbus-flapi-flask-dash`,
 `conda install -c ionbus -c conda-forge ionbus-flapi-flask-dash`, or
 `pip install "ionbus-flapi[flask,dash]"`. The pip `dash` extra also
@@ -387,6 +393,15 @@ in memory, so avoid large downloads and streaming responses. Multipart
 requests on Dash routes return HTTP 415. Standard JSON callbacks and
 base64 uploads use the normal Dash protocol. With `use_proxy` enabled,
 direct Dash routes on Robyn use the same proxy check as Flapi pages.
+
+For a Dash app beside the wrapper page, use `DashComponent("chart")`.
+To specify a path from the site root, include the public prefix, as in
+`DashComponent("/Example_Flapi/Dash/chart/")`. Both forms work with or
+without a trailing slash on the wrapper URL.
+
+**Upgrading existing iframes?** Pass raw query values, for example
+`DashComponent("chart", sector="Oil & Gas")`. Remove any earlier manual
+percent-encoding to avoid encoding the same value twice.
 
 Embed interactive Dash apps within Flapi pages:
 

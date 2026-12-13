@@ -47,12 +47,23 @@ def _dispatch(server, address, request):
         proto = req.headers.get("x-forwarded-proto", "").split(",")[0].strip()
         if proto in ("http", "https"):
             scheme = proto
-    headers = [
-        (key, value)
-        for key, value in req.headers.items()
-        if key not in ("host", "content-length")
-        and not is_hop_by_hop_header(key)
-    ]
+    # Werkzeug combines repeated fields with commas in the WSGI environ.
+    # Use Flapi's semicolon-joined cookies and the verified proxy values.
+    headers = []
+    raw = request.headers
+    for key, value in req.headers.items():
+        if key in ("host", "content-length") or is_hop_by_hop_header(key):
+            continue
+        if key in (
+            "cookie",
+            "authorization",
+            "content-type",
+            "x-webauth-user",
+            "remote_user",
+        ) or key.startswith("x-forwarded-"):
+            headers.append((key, value))
+        else:
+            headers.extend((key, item) for item in raw.get_all(key))
     with closing(
         EnvironBuilder(
             path=path,
