@@ -1,7 +1,7 @@
 """flapi/event_stream.py
 
 Server-Sent Events (SSE) manager for real-time data streaming.
-Supports both Flask and FastAPI backends.
+Supports Flask, FastAPI and Robyn.
 """
 
 from __future__ import annotations
@@ -193,6 +193,7 @@ class EventStream:
         self.subscriptions = subscriptions if subscriptions else []
         self.unique_id = unique_id
         self.max_size = max_size
+        self.last_poll = time.monotonic()
         self.event_queue: queue.Queue = queue.Queue()
         self._waiting = 0
         self._lock = threading.Lock()
@@ -215,15 +216,21 @@ class EventStream:
             self.event_queue.put(event)
             return True
 
-    def stream(self) -> Generator[str, None, None]:
+    def stream(
+        self, *, heartbeat: bool = False
+    ) -> Generator[str, None, None]:
         """Generator that yields events from the queue."""
         while not self.is_dead:
+            if heartbeat:
+                self.last_poll = time.monotonic()
             try:
                 event = self.event_queue.get(timeout=1.0)
                 self._waiting = 0
                 yield f"data: {json.dumps(event)}\n\n"
                 self.event_queue.task_done()
             except queue.Empty:
+                if heartbeat:
+                    yield ": keep-alive\n\n"
                 continue
             except Exception:
                 break
@@ -310,8 +317,17 @@ class EventStreamManager:
 
         endpoint_path = prepare_url(f"/_{self.name}_streaming")
 
-        # Check if Flask or FastAPI
-        if hasattr(flapi_app.app, "add_url_rule"):
+        if flapi_app.server_type() == "Robyn":
+            from ionbus_flapi.response import wrap_robyn_func
+
+            handler = wrap_robyn_func(
+                self.name, self._robyn_stream_func, flapi_app.executor
+            )
+            flapi_app.app.add_route("GET", endpoint_path, handler)
+            threading.Thread(
+                target=self._expire_idle_streams, daemon=True
+            ).start()
+        elif hasattr(flapi_app.app, "add_url_rule"):
             # Flask
             flapi_app.app.add_url_rule(
                 endpoint_path,
@@ -332,7 +348,50 @@ class EventStreamManager:
                 )
 
         self._registered = True
-        logger.info(f"Registered EventStreamManager '{self.name}' at {endpoint_path}")
+        logger.info(
+            f"Registered EventStreamManager '{self.name}' at {endpoint_path}"
+        )
+
+    def _find_stream(
+        self, unique_id: str | None, tickers: str | None
+    ) -> EventStream | None:
+        with self._lock:
+            stream = self.streams.get(unique_id) if unique_id else None
+        if stream is None and tickers:
+            new_id = self.create_stream(tickers.split(","))
+            with self._lock:
+                stream = self.streams.get(new_id)
+        return stream
+
+    def _robyn_stream_func(self):
+        from robyn import Response
+        from ionbus_flapi.request import get_request_context
+        from ionbus_flapi.response import EventStreamResponse
+
+        args = get_request_context().args
+        stream = self._find_stream(args.get("id"), args.get("tickers"))
+        if stream is None:
+            return Response(404, {}, body="Stream not found")
+        return EventStreamResponse(stream.stream(heartbeat=True))
+
+    _poll_interval = 5
+    _idle_timeout = 30
+
+    def _expire_idle_streams(self) -> None:
+        """Robyn can stop polling disconnected generators without closing them."""
+        from ionbus_flapi.shutdown import get_shutdown_event
+
+        stop = get_shutdown_event()
+        while not stop.wait(self._poll_interval):
+            cutoff = time.monotonic() - self._idle_timeout
+            with self._lock:
+                stale = {
+                    s for s in self.streams.values() if s.last_poll < cutoff
+                }
+                for stream in stale:
+                    stream.is_dead = True
+            if stale:
+                self._cleanup_dead_streams(stale)
 
     def _flask_stream_func(self):
         """Flask view function to stream events."""
@@ -351,17 +410,8 @@ class EventStreamManager:
         use_fastapi: bool = False,
     ):
         """Get streaming response for Flask or FastAPI."""
-        logger.debug(f"Streaming request for id={unique_id}")
-
-        if unique_id and unique_id in self.streams:
-            event_stream = self.streams[unique_id]
-        elif tickers_param:
-            tickers = tickers_param.split(",")
-            logger.info(f"Creating new stream for tickers: {tickers}")
-            new_id = self.create_stream(tickers)
-            event_stream = self.streams[new_id]
-        else:
-            logger.warning(f"Stream not found: {unique_id}")
+        event_stream = self._find_stream(unique_id, tickers_param)
+        if event_stream is None:
             if use_fastapi:
                 from fastapi.responses import PlainTextResponse
 

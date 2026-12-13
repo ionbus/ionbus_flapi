@@ -20,6 +20,7 @@ from ionbus_flapi.errors import NoContextError
 
 if TYPE_CHECKING:
     import fastapi
+    import robyn
 
 _request_context: ContextVar[HTTPRequest] = ContextVar("request_context")
 
@@ -37,13 +38,14 @@ class RequestProvider(Enum):
 
     FastAPI = 1
     Flask = 2
+    Robyn = 3
 
     def __str__(self):
         return self.name
 
 
 class HTTPRequest:
-    """A generic Request object for Flask or FastAPI requests.
+    """A generic Request object for supported web servers.
 
     Enable enable_unsafe_attributes at class or instance level to allow
     unregistered fields. These are not guaranteed to work for all providers.
@@ -55,6 +57,7 @@ class HTTPRequest:
     values_missing: ClassVar[dict[RequestProvider, list[str]]] = {
         RequestProvider.FastAPI: [],
         RequestProvider.Flask: [],
+        RequestProvider.Robyn: [],
     }
 
     request_provider: RequestProvider
@@ -107,9 +110,7 @@ class HTTPRequest:
         req.full_path = flask.request.full_path
         req.base_path = flask.request.path
         req.url_root = flask.request.url_root
-        req.headers = {
-            x.lower(): y for x, y in flask.request.headers.items()
-        }
+        req.headers = {x.lower(): y for x, y in flask.request.headers.items()}
         req.username = cls.get_username(req)
         req.username_extra = cls.usually_get_username(req)
         req.form_data = dict(flask.request.form)
@@ -145,12 +146,8 @@ class HTTPRequest:
         req.url_root = request.url.netloc
         req.base_path = request.url.path
         req.full_path = f"{req.base_path}?{request.url.query}"
-        req.base_url = (
-            f"{request.url.scheme}://{req.url_root}{req.base_path}"
-        )
-        req.full_url = (
-            f"{request.url.scheme}://{req.url_root}{req.full_path}"
-        )
+        req.base_url = f"{request.url.scheme}://{req.url_root}{req.base_path}"
+        req.full_url = f"{request.url.scheme}://{req.url_root}{req.full_path}"
         req.headers = dict(request.headers.items())
         req.username = cls.get_username(req)
         req.username_extra = cls.usually_get_username(req)
@@ -169,6 +166,64 @@ class HTTPRequest:
                 pass
         req.json = json_result if json_result is not None else {}
 
+        return req
+
+    @classmethod
+    def from_robyn(cls, request: robyn.Request) -> HTTPRequest:
+        """Robyn exposes escaped query pairs and parsed multipart fields."""
+        from http.cookies import CookieError, SimpleCookie
+        from urllib.parse import parse_qsl, unquote_plus, urlencode
+
+        req = cls()
+        req.request_provider = RequestProvider.Robyn
+        req.request = request
+        pairs = [
+            (unquote_plus(key), unquote_plus(value))
+            for key, value in request.query_params.multi_items()
+        ]
+        req.query_params = dict(pairs)
+        req.path_params = dict(request.path_params)
+        req.args = {**req.path_params, **req.query_params}
+        req.method = request.method
+        req.remote_addr = request.ip_addr
+        req.url_root = request.url.host
+        req.base_path = request.url.path
+        req.full_path = req.base_path + (
+            "?" + urlencode(pairs) if pairs else ""
+        )
+        origin = f"{request.url.scheme}://{req.url_root}"
+        req.base_url = origin + req.base_path
+        req.full_url = origin + req.full_path
+        req.headers = {k.lower(): v for k, v in request.headers.items()}
+        req.username = cls.get_username(req)
+        req.username_extra = cls.usually_get_username(req)
+        cookies = SimpleCookie()
+        try:
+            cookies.load(req.headers.get("cookie", ""))
+        except CookieError:
+            cookies.clear()
+        req.cookies = {key: item.value for key, item in cookies.items()}
+        req._new_cookies = {}
+        req.theme = req.cookies.get("flapi_theme", "system")
+
+        body = request.body
+        req.body = body.encode() if isinstance(body, str) else body
+        media = req.headers.get("content-type", "").partition(";")[0].lower()
+        req.form_data = dict(request.form_data)
+        if media == "application/x-www-form-urlencoded":
+            req.form_data = dict(
+                parse_qsl(
+                    req.body.decode(errors="replace"), keep_blank_values=True
+                )
+            )
+        req.json = {}
+        if req.body and not media.startswith("multipart/"):
+            try:
+                data = json.loads(req.body)
+                if data is not None:
+                    req.json = data
+            except ValueError:
+                pass
         return req
 
     @classmethod

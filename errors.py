@@ -22,6 +22,11 @@ class InitializationError(FlapiError):
         cls, extra: str, error: ImportError
     ) -> InitializationError:
         """Explain how to install a missing backend or Dash integration."""
+        if extra == "robyn":
+            return cls(
+                f"Cannot load Robyn ({error}). "
+                'Use pip install "ionbus-flapi[robyn]".'
+            )
         package = {
             "flask,dash": "ionbus-flapi-flask-dash",
             "dash": "ionbus-flapi-all",

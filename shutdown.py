@@ -85,6 +85,18 @@ def _run_shutdown_callbacks() -> None:
             logger.error(f"Error in shutdown callback {callback.__name__}: {e}")
 
 
+_shutdown_lock = threading.Lock()
+
+
+def begin_shutdown() -> None:
+    """Notify background tasks once, whether stopped by HTTP or the server."""
+    with _shutdown_lock:
+        if _shutdown_flag.is_set():
+            return
+        _shutdown_flag.set()
+    _run_shutdown_callbacks()
+
+
 def shutdown_endpoint() -> str:
     """Handle shutdown requests.
 
@@ -121,11 +133,7 @@ def shutdown_endpoint() -> str:
 
     logger.info(f"Shutdown initiated from {_get_client_addr()}")
 
-    # Set global shutdown flag so threads can check it
-    _shutdown_flag.set()
-
-    # Run callbacks
-    _run_shutdown_callbacks()
+    begin_shutdown()
 
     # Schedule shutdown in a separate thread to allow response to be sent
     def delayed_shutdown():

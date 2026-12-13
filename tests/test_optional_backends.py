@@ -33,12 +33,16 @@ def check_backend(backend, config):
         ),
     }
     other = "fastapi" if backend == "flask" else "flask"
-    for module in (*stacks[other], "dash", "a2wsgi"):
+    for module in (*stacks[other], "dash", "a2wsgi", "robyn"):
         sys.modules[module] = None
 
     import ionbus_flapi as flapi
 
     assert backend not in sys.modules
+    with pytest.raises(
+        flapi.InitializationError, match=r"ionbus-flapi\[robyn\]"
+    ):
+        flapi.initialize({"app_type": "robyn"})
     with pytest.raises(
         flapi.InitializationError, match=rf"ionbus-flapi\[{other}\]"
     ) as missing:

@@ -17,7 +17,11 @@ from ionbus_utils.regex_utils import SPACE_RE
 
 from ionbus_flapi.config import get_config
 from ionbus_flapi.errors import InitializationError
-from ionbus_flapi.response import wrap_fastapi_func, wrap_flask_func
+from ionbus_flapi.response import (
+    wrap_fastapi_func,
+    wrap_flask_func,
+    wrap_robyn_func,
+)
 
 if TYPE_CHECKING:
     from dash import Dash
@@ -266,11 +270,12 @@ class RoutingProvider:
         class_dict = {
             "flask": FlaskRoutingProvider,
             "fastapi": FastAPIRoutingProvider,
+            "robyn": RobynRoutingProvider,
         }
         class_type = class_dict.get(app_type)
         if not class_type:
             raise InitializationError(
-                "Server must be running as 'flask' or 'fastapi'."
+                "Server must be running as 'flask', 'fastapi' or 'robyn'."
             )
         return class_type()
 
@@ -331,6 +336,33 @@ class FlaskRoutingProvider(RoutingProvider):
             *args,
             **kwargs,
         )
+
+
+class RobynRoutingProvider(RoutingProvider):
+    """Register Flapi endpoints on Robyn."""
+
+    def register_dash_endpoint(self, *args, **kwargs):
+        from ionbus_flapi.errors import InitializationError
+
+        raise InitializationError("Dash is not supported on Robyn.")
+
+    @staticmethod
+    def register_endpoint_page(
+        address: str,
+        name: str,
+        func: Callable,
+        json_return: bool = False,
+        *args,
+        **kwargs,
+    ) -> None:
+        methods = kwargs.pop("methods", ["GET"])
+        if isinstance(methods, str):
+            methods = [methods]
+        handler = wrap_robyn_func(name, func, FLAPI_APP.executor, json_return)
+        for method in methods:
+            FLAPI_APP.app.add_route(
+                method.upper(), address, handler, *args, **kwargs
+            )
 
 
 class FastAPIRoutingProvider(RoutingProvider):

@@ -1,7 +1,7 @@
 # Flapi - FastAPI Low-Code Framework
 
 Flapi is a low-code framework for building web applications that serve both
-human-facing webpages and JSON APIs. It supports Flask and FastAPI backends.
+human-facing webpages and JSON APIs. It supports Flask, FastAPI and experimental Robyn backends.
 
 ## Installation
 
@@ -23,7 +23,8 @@ the selected server and its dependencies.
 | `flask` | `ionbus-flapi-flask` | `ionbus-flapi[flask]` | Flask and Waitress |
 | `flask` | `ionbus-flapi-flask-dash` | `ionbus-flapi[flask,dash]` | Flask, Waitress and Dash |
 | `fastapi` | `ionbus-flapi-fastapi` | `ionbus-flapi[fastapi]` | FastAPI, Uvicorn and python-multipart |
-| Either | `ionbus-flapi-all` | `ionbus-flapi[all]` | Both servers, Dash and a2wsgi |
+| `robyn` (experimental) | Core plus separately installed Robyn | `ionbus-flapi[robyn]` | Robyn 0.88.0 |
+| `flask` or `fastapi` | `ionbus-flapi-all` | `ionbus-flapi[all]` | Flask, FastAPI, Dash and a2wsgi |
 
 For example, to run with `app_type: fastapi`, choose one command below.
 For Pixi, configure the `ionbus` and `conda-forge` channels in your workspace.
@@ -35,8 +36,16 @@ pip install "ionbus-flapi[fastapi]"
 ```
 
 For development, use the [full Python 3.12 setup](#development-environment).
-It also installs Robyn for integration work. Flapi currently accepts
-`flask` and `fastapi` as server types.
+It includes Robyn. To install only the Robyn backend from this checkout,
+run `python -m pip install ".[robyn]"` in the framework directory.
+Set `app_type: robyn` in YAML. Neither `all` package includes Robyn yet.
+
+Robyn runs one process with one worker and uses `max_threads` for
+synchronous Flapi handlers. It supports HTML, JSON, forms, static files
+and LiveData without Flask or FastAPI. Dash is disabled on Robyn.
+Use parsed fields for multipart forms. Robyn exposes a partial multipart
+body and Flapi reconstructs query strings from decoded pairs, so avoid
+relying on exact wire bytes for those inputs.
 
 For Flask with Dash, use `pixi add ionbus::ionbus-flapi-flask-dash`,
 `conda install -c ionbus -c conda-forge ionbus-flapi-flask-dash`, or
@@ -106,7 +115,7 @@ setup, use `pixi run --manifest-path ionbus_flapi/dev/pixi.toml python -m pytest
 Create `config/windows.yaml` (or `linux.yaml`):
 
 ```yaml
-app_type: fastapi  # or "flask"
+app_type: fastapi  # or "flask" or "robyn"
 host: 0.0.0.0
 port: 5080
 proxy_prefix: MyApp

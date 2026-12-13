@@ -36,6 +36,7 @@ if TYPE_CHECKING:
     from fastapi import FastAPI, Request
     from fastapi.responses import HTMLResponse
     from flask import Flask, Response
+    from robyn import Robyn
 
 # Module-level state
 _flapi_app: FlapiApp | None = None
@@ -48,7 +49,7 @@ class FlapiApp:
     Provides method stubs that should be implemented by each subclass.
     """
 
-    app: Flask | FastAPI
+    app: Flask | FastAPI | Robyn
 
     host: str
     port: int | str
@@ -87,8 +88,8 @@ class FlapiApp:
         """Return the server type name."""
         return "NONE"
 
-    def get_app(self) -> Flask | FastAPI:
-        """Return the underlying Flask or FastAPI application."""
+    def get_app(self) -> Flask | FastAPI | Robyn:
+        """Return the underlying application."""
         return self.app
 
 
@@ -225,6 +226,52 @@ class FastAPIFlapiApp(FlapiApp):
         return self.app
 
 
+class RobynFlapiApp(FlapiApp):
+    """Single-process Robyn server with a bounded pool for Flapi handlers."""
+
+    app: Robyn
+
+    def __init__(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from robyn import Robyn
+        from robyn.argument_parser import Config
+        from ionbus_flapi.shutdown import begin_shutdown
+
+        super().__init__()
+        config = Config()
+        config.processes = config.workers = 1
+        config.disable_openapi = True
+        self.app = Robyn(__file__, config=config)
+        self.executor = ThreadPoolExecutor(max_workers=self.max_threads)
+        self.app.shutdown_handler(begin_shutdown)
+        set_app_name("Robyn")
+
+    @staticmethod
+    def server_type() -> str:
+        return "Robyn"
+
+    def get_app(self) -> Robyn:
+        return self.app
+
+    def serve(self) -> None:
+        from ionbus_flapi.response import wrap_robyn_func
+
+        super().serve()
+        self.app.serve_directory(
+            prepare_url("/static"), os.path.abspath("static")
+        )
+        missing = wrap_robyn_func(
+            "not_found", _not_found_handler, self.executor, status=404
+        )
+        self.app.add_route("GET", "/*path", missing)
+        try:
+            self.app.start(
+                host=self.host, port=int(self.port), _check_port=False
+            )
+        finally:
+            self.executor.shutdown(wait=False)
+
+
 def _not_found_handler(excp: Exception | None = None) -> str:
     """Simple 404 handler that returns HTML."""
     home_url = prepare_url("/")
@@ -312,6 +359,12 @@ def _index_page() -> str:
     html += "<h2>Available Endpoints</h2>\n"
 
     for group, endpoints in URLreg.endpoints.items():
+        # Ungrouped routes are stored directly in the registry.
+        if isinstance(endpoints, URLreg):
+            if endpoints.show_in_dir:
+                desc = endpoints.description or endpoints.name
+                html += f'<p><a href="{endpoints.address}">{desc}</a></p>\n'
+            continue
         html += f"<h3>{group}</h3>\n"
 
         # Add group description if available
@@ -420,6 +473,9 @@ def initialize(config: str | dict) -> None:
     if app_type == "flask":
         app_class = FlaskFlapiApp
         dependencies = ("flask", "waitress")
+    elif app_type == "robyn":
+        app_class = RobynFlapiApp
+        dependencies = ("robyn",)
     elif app_type == "fastapi":
         app_class = FastAPIFlapiApp
         dependencies = ("fastapi", "uvicorn")

@@ -7,7 +7,7 @@ name = "ionbus-flapi"
 authors = [
   { name = "Charles Lewis", email = "dev@ionbus.info" },
 ]
-description = "A low-code framework for building web applications with Flask and FastAPI"
+description = "A low-code framework for building web applications with Flask, FastAPI and Robyn"
 license = "MIT"
 readme = "readme.md"
 requires-python = ">=3.9"
@@ -29,6 +29,7 @@ dynamic = ["dependencies", "version"]
 [project.optional-dependencies]
 all = ["ionbus-flapi[flask,fastapi,dash]"]
 flask = ["flask>=3.0.0", "waitress>=2.0.0"]
+robyn = ["robyn==0.88.0"]
 fastapi = ["fastapi>=0.100.0", "uvicorn>=0.20.0", "python-multipart>=0.0.6"]
 dash = ["dash>=2.0.0", "a2wsgi>=1.10.0"]
 test = [

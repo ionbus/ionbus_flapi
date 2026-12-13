@@ -1,6 +1,6 @@
 """flapi/response.py
 
-Specialized Response classes and endpoint wrappers for Flask/FastAPI.
+Specialized Response classes and endpoint wrappers for Flapi servers.
 """
 
 from __future__ import annotations
@@ -22,6 +22,8 @@ from ionbus_flapi.request import (
 
 if TYPE_CHECKING:
     import fastapi
+    import robyn
+    from concurrent.futures import Executor
     import flask
 
 
@@ -53,6 +55,10 @@ class BaseEndpointResponse:
         """Return the fastapi.Response version."""
         raise NotImplementedError
 
+    def get_robyn(self) -> robyn.Response | robyn.StreamingResponse:
+        """Return the Robyn response."""
+        raise NotImplementedError
+
 
 class EventStreamResponse(BaseEndpointResponse):
     """Response that keeps connection open and yields data.
@@ -75,6 +81,13 @@ class EventStreamResponse(BaseEndpointResponse):
             self.stream_func, media_type="text/event-stream"
         )
 
+    def get_robyn(self) -> robyn.StreamingResponse:
+        from robyn import StreamingResponse
+
+        return StreamingResponse(
+            iter(self.stream_func), media_type="text/event-stream"
+        )
+
 
 class RedirectResponse(BaseEndpointResponse):
     """Response that redirects to a different address."""
@@ -91,6 +104,11 @@ class RedirectResponse(BaseEndpointResponse):
         from fastapi.responses import RedirectResponse as FastAPIRedirect
 
         return FastAPIRedirect(self.location)
+
+    def get_robyn(self) -> robyn.Response:
+        from robyn import Response
+
+        return Response(307, {"Location": self.location}, body=b"")
 
 
 # ---------------------------------------------------------------------------
@@ -337,6 +355,75 @@ class FastAPIEndpoint(Endpoint):
 # ---------------------------------------------------------------------------
 
 
+def wrap_robyn_func(
+    name: str,
+    func: Callable,
+    executor: Executor,
+    json_return: bool = False,
+    *,
+    status: int = 200,
+) -> Callable:
+    """Run synchronous Flapi handlers off the Robyn event loop."""
+    import asyncio
+    import json
+    from contextvars import copy_context
+    from http.cookies import SimpleCookie
+    from robyn import Response, StreamingResponse
+
+    endpoint = Endpoint(name, func, json_return)
+
+    def dispatch(request):
+        req = HTTPRequest.from_robyn(request)
+        try:
+            result = _run_and_verify_proxy(
+                endpoint, req, raise_on_denial=True
+            )
+            code = status
+        except (AuthenticationError, BadAccessError) as error:
+            result = error.error_page()
+            code = 403
+        if isinstance(result, BaseEndpointResponse):
+            response = result.get_robyn()
+        elif isinstance(result, (Response, StreamingResponse)):
+            response = result
+        elif isinstance(result, dict):
+            if (
+                result.get(FlapiEnum.ERROR)
+                or result.get(FlapiEnum.STATUS) == FlapiEnum.ERROR
+            ):
+                code = result.get(FlapiEnum.ERROR_CODE, 400)
+                result = {
+                    FlapiEnum.MESSAGE: result.get(FlapiEnum.MESSAGE)
+                    or "ERROR"
+                }
+            response = Response(
+                code,
+                {"Content-Type": "application/json"},
+                body=json.dumps(result),
+            )
+        else:
+            response = Response(
+                code,
+                {"Content-Type": "text/html; charset=utf-8"},
+                body=result,
+            )
+
+        cookies = SimpleCookie()
+        for key, value in req._new_cookies.items():
+            cookies[key] = value
+            cookies[key]["path"] = "/"
+            cookies[key]["max-age"] = 3650 * 86400
+            response.headers.append("Set-Cookie", cookies[key].OutputString())
+        return response
+
+    async def inner_func(request):
+        return await asyncio.get_running_loop().run_in_executor(
+            executor, copy_context().run, dispatch, request
+        )
+
+    return inner_func
+
+
 def wrap_flask_func(
     name: str,
     func: Callable,
@@ -376,14 +463,17 @@ def wrap_fastapi_func(
 
 
 def _run_and_verify_proxy(
-    endpoint_func: Endpoint, request: HTTPRequest
+    endpoint_func: Endpoint,
+    request: HTTPRequest,
+    *,
+    raise_on_denial: bool = False,
 ) -> Any:
     """Verify request came from reputable source, then run endpoint."""
     try:
         request.user = endpoint_func.verify_request(request)
-    except AuthenticationError as e:
-        return e.error_page()
-    except BadAccessError as e:
+    except (AuthenticationError, BadAccessError) as e:
+        if raise_on_denial:
+            raise
         return e.error_page()
 
     set_request_context(request)
