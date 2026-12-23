@@ -243,11 +243,10 @@ class Endpoint:
         if response is None:
             response = self._get_null_response()
 
-        # Check for FlapiPage without importing it (avoid circular import)
-        if (
-            isinstance(response, object)
-            and response.__class__.__name__ == "FlapiPage"
-        ):
+        # Import here to avoid the page -> routing -> response import cycle.
+        from ionbus_flapi.page import FlapiPage
+
+        if isinstance(response, FlapiPage):
             return str(response)
         return response
 

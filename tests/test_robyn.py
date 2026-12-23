@@ -25,6 +25,9 @@ def test_robyn_without_prefix(monkeypatch):
     assert server.dash_pool is None
 
     flapi.register_endpoint(None, "hello", lambda: "Hello", show_in_dir=False)
+    flapi.register_endpoint(
+        None, "forward", lambda: flapi.FlapiForwardPage("/hello"), show_in_dir=False
+    )
     flapi.register_api_endpoint(
         None, "echo", lambda: flapi.get_request_context().json, methods="POST"
     )
@@ -50,6 +53,9 @@ def test_robyn_without_prefix(monkeypatch):
     assert client.options("/hello").status_code == 204
     assert client.options("/custom").text == "OPTIONS"
     assert client.get("/hello").text == "Hello"
+    forward = client.get("/forward")
+    assert forward.status_code == 200
+    assert 'content="0; url=/hello"' in forward.text
     assert client.post("/echo", json_data={"x": 1}).json() == {"x": 1}
     error = client.get("/bad")
     assert error.status_code == 422
