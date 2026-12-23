@@ -419,6 +419,53 @@ form = FormComponent(
 )
 ```
 
+#### Dependent choices in JavaScript forms
+
+Set `js_suggest_function` to a POST endpoint and `js_suggest_fields` to
+the names of the controls that drive the suggestions. Declare an empty
+dropdown with `values=[]`. Add `box=True` for a search box that also
+accepts free text.
+
+```python
+from ionbus_flapi import (
+    FormComponent, FormElement, get_request_context, prepare_route,
+    register_api_endpoint,
+)
+
+def suggest_options():
+    fields = get_request_context().json["formData"]
+    choices = {
+        "AAPL": ["AAPL 180 Call", "AAPL 190 Put"],
+        "MSFT": ["MSFT 410 Call", "MSFT 420 Put"],
+    }
+    return {"contract": choices.get(fields.get("ticker"), [])}
+
+# Register once during endpoint initialization.
+register_api_endpoint("Forms", "suggest", suggest_options, methods=["POST"])
+
+# In the page handler, use your existing save endpoint.
+form = FormComponent(
+    elements=[
+        FormElement(name="ticker", values=["", "AAPL", "MSFT"]),
+        FormElement(name="contract", values=[]),
+    ],
+    js_save_function=prepare_route("Forms", "save"),
+    js_suggest_function=prepare_route("Forms", "suggest"),
+    js_suggest_fields=["ticker"],
+)
+```
+
+On page load and whenever a source changes, the form posts only the named
+fields, for example `{"formData": {"ticker": "AAPL"}}`. Return a JSON
+object keyed by target field name. Each value can be a list of choices
+or a mapping from submitted values to display labels. Include every
+target in each response. Missing or empty choices clear the list and
+disable empty dropdowns. Valid dropdown selections and free text survive
+updates. Check the submitted values again in your save handler.
+
+The example server's `Forms/OptionSuggestions` page uses two sources
+and two targets to compare a call on one ticker with a put on another.
+
 ### API Endpoints
 
 Register JSON API endpoints:

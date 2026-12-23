@@ -259,6 +259,14 @@ FormComponent(
 )
 ```
 
+For [dependent choices](readme.md#dependent-choices-in-javascript-forms),
+set `js_suggest_function` to a POST URL and `js_suggest_fields` to source
+names such as `["call_ticker", "put_ticker"]`. Declare each target with
+`values=[]` (add `box=True` for free text). Read the named inputs from
+`get_request_context().json["formData"]` and return a mapping of each
+target name to a list or value-to-label mapping. Use an empty list for
+no choices. Keep `js_save_function` separate.
+
 ## API Endpoints
 
 Register JSON API endpoints:

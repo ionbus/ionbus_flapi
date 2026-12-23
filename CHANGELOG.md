@@ -23,6 +23,9 @@ The YAML `app_type` setting still defaults to `flask`.
 
 ### Added
 
+- JavaScript forms can [refresh dependent choices](readme.md#dependent-choices-in-javascript-forms)
+  from a POST endpoint with `js_suggest_function` and `js_suggest_fields`.
+
 - Opt in to [two-axis scrolling](readme.md#two-axis-scrolling-and-frozen-panes)
   with `FrameComponent(..., two_axis_scroll=True)`.
 - [Host browser assets locally](readme.md#host-the-browser-libraries-locally)

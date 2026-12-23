@@ -5,6 +5,7 @@ Form components for building HTML forms.
 
 from __future__ import annotations
 
+import json
 import re
 from typing import TYPE_CHECKING, Any, Callable, Sequence
 
@@ -184,11 +185,11 @@ class FormElement:
             extra_values = ""
             value = f'value = "{self.default}"' if self.default else ""
             ts_type = "text"
-            if self.values:
+            if self.values is not None:
                 if not self.placeholder:
                     self.placeholder = f"pick {self.name} value"
                 list_name = f"{self.name}_listname"
-                value += f'list="{list_name}" placeholder="{self.placeholder}"'
+                value += f' list="{list_name}" placeholder="{self.placeholder}"'
                 extra_values = f'   <datalist id="{list_name}">'
                 for item in self.values or []:
                     extra_values += f'  <option value="{item}">'
@@ -204,8 +205,8 @@ class FormElement:
             </label>{th2}
             {td1}
             <input type="{ts_type}" id="{self.name}"
-                name="{self.name}"{value} {extra}>
-            {td2}{tr2}\n{extra_values}"""
+                name="{self.name}" {value} {extra}>
+            {extra_values}{td2}{tr2}\n"""
 
         # Checkboxes
         if self.checkbox:
@@ -267,7 +268,7 @@ class FormElement:
         {td2}{tr2}\n"""
 
         # Drop down selection
-        values = self.values or [self.default]
+        values = self.values if self.values is not None else [self.default]
         if isinstance(values, list):
             values = {x: x for x in values}
         options = ""
@@ -281,12 +282,97 @@ class FormElement:
         extra = f"{full_width} {self.extra_element}"
         return f"""{tr1}{th1}<label for="{self.name}">{print_var}</label>
     {th2}\n
-    {td1l}<select name="{self.name}" id="{self.name}" {extra}">
+    {td1l}<select name="{self.name}" id="{self.name}" {extra}>
         {options}</select>{td2}{tr2}\n"""
 
     def _end_form(self, submit: str | None = None, **kwargs: Any) -> str:
         """HTML to end form element."""
         return f'<input type="submit" value="{submit}">'
+
+
+# A separate closure per form keeps pending requests and field lookups local.
+_SUGGEST_JS = """
+        (function ({formId, url, sources, targets}) {
+            const form = document.getElementById(formId);
+            const field = name => form.elements.namedItem(name);
+            const status = form.querySelector("[data-suggest-status]");
+            const submit = form.querySelector("#submitButton");
+            let timer, request, lastBody;
+
+            function update(name, choices) {
+                const control = field(name);
+                const select = control.tagName === "SELECT";
+                const list = select ? control : control.list;
+                const previous = control.value;
+                const entries = Array.isArray(choices)
+                    ? choices.map(value => [value, value])
+                    : Object.entries(choices || {});
+                list.replaceChildren();
+                if (select) {
+                    control.disabled = !entries.length;
+                    if (entries.length) list.add(new Option("", ""));
+                }
+                for (const [value, label] of entries) {
+                    list.append(new Option(label, value));
+                }
+                if (select && entries.some(([value]) => String(value) === previous)) {
+                    control.value = previous;
+                }
+            }
+
+            function refresh(event) {
+                const formData = Object.fromEntries(sources.map(name => {
+                    const input = field(name);
+                    return [name, input.type === "checkbox" ? input.checked : input.value];
+                }));
+                const body = JSON.stringify({formData});
+                if (body === lastBody) return;
+                lastBody = body;
+                clearTimeout(timer);
+                if (request) request.abort();
+                submit.disabled = true;
+                for (const name of targets) {
+                    const control = field(name);
+                    if (control.list) control.list.replaceChildren();
+                    else control.disabled = true;
+                }
+                status.textContent = "";
+                function load() {
+                    request = $.ajax({
+                        url, type: "POST", contentType: "application/json",
+                        dataType: "json", data: body,
+                        success(result) {
+                            if (body !== lastBody) return;
+                            targets.forEach(name => update(name, result[name]));
+                        },
+                        error(xhr, reason) {
+                            if (reason === "abort" || body !== lastBody) return;
+                            targets.forEach(name => update(name, []));
+                            lastBody = undefined;
+                            status.textContent = "Could not load suggestions. Change a field to retry.";
+                        },
+                        complete(xhr, reason) {
+                            if (reason !== "abort") submit.disabled = false;
+                        }
+                    });
+                }
+                if (event && event.target.matches("input[type=text],input[type=search],textarea")) {
+                    timer = setTimeout(load, 200);
+                } else {
+                    load();
+                }
+            }
+
+            for (const name of sources) {
+                field(name).addEventListener("input", refresh);
+                field(name).addEventListener("change", refresh);
+            }
+            $(form).on("input change", () => {
+                $(form).find("#response, #zz_message_zz").hide();
+            });
+            refresh();
+        })
+"""
 
 
 class FormComponent(BaseComponent):
@@ -303,6 +389,8 @@ class FormComponent(BaseComponent):
     use_post: bool = False
     jqx_grid_names: list[str]
     js_save_function: Callable | str | None = None
+    js_suggest_function: str | None = None
+    js_suggest_fields: Sequence[str] = ()
     js_load_function: Callable | str | None = None
     js_history_function: Callable | str | None = None
     history_title: str | None = None
@@ -327,11 +415,32 @@ class FormComponent(BaseComponent):
             "action", "form_class_name", "on_submit_code", "show_spinner",
             "submit", "table", "use_post", "js_save_function",
             "js_load_function", "js_history_function", "history_title",
+            "js_suggest_function", "js_suggest_fields",
             "js_results", "js_loading_text", "ctrl_enter_name",
             "save_button_text", "not_empty_fields",
         ]:
             if key in kwargs:
                 setattr(self, key, kwargs.pop(key))
+
+        if self.js_suggest_function or self.js_suggest_fields:
+            if not self.js_save_function or not self.js_suggest_function:
+                raise ValueError(
+                    "Suggestions require js_save_function and js_suggest_function"
+                )
+            if isinstance(self.js_suggest_fields, str):
+                self.js_suggest_fields = [self.js_suggest_fields]
+            sources = {
+                el.name for el in elements
+                if not el.section and not (el.checkbox and el.values)
+            }
+            if not self.js_suggest_fields or not set(
+                self.js_suggest_fields
+            ).issubset(sources):
+                raise ValueError(
+                    "js_suggest_fields must name existing form controls"
+                )
+            if not self._suggest_targets():
+                raise ValueError("Provide a suggestion target with values=[]")
 
         if self.js_load_function and not self.js_save_function:
             raise RuntimeError(
@@ -414,7 +523,26 @@ class FormComponent(BaseComponent):
                 grids_vars += f"\n{'' * 17}"
             grids_vars += f'{name}: $("#{name}").jqxGrid("getrows"),\n'
 
-        return self._js_save_no_reload(form_vars, grids_vars)
+        js = self._js_save_no_reload(form_vars, grids_vars)
+        if not self.js_suggest_function:
+            return js
+
+        config = json.dumps({
+            "formId": self.name,
+            "url": self.js_suggest_function,
+            "sources": list(self.js_suggest_fields),
+            "targets": self._suggest_targets(),
+        }).replace("<", r"\u003c")
+        return f"(() => {{\n{js}{_SUGGEST_JS}({config});\n}})();"
+
+    def _suggest_targets(self) -> list[str]:
+        return [
+            el.name for el in self.elements
+            if el.values == []
+            and el.name not in self.js_suggest_fields
+            and not (el.checkbox or el.section or el.calendar or el.text_area_dim)
+            and el.hidden_value is None and el.fixed_value is None
+        ]
 
     def _js_save_no_reload(
         self, form_vars: str, grids_vars: str
@@ -634,6 +762,10 @@ class FormComponent(BaseComponent):
             if self.js_results
             else '<div id="zz_message_zz"></div>'
         )
+        if self.js_suggest_function:
+            if self.js_results:
+                ret_str += '<div id="zz_message_zz" role="alert"></div>'
+            ret_str += '<div data-suggest-status role="status"></div>'
         if self.js_loading_text:
             ret_str += f"""
                 <div class="loading-container">
