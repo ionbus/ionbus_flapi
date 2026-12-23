@@ -11,6 +11,8 @@ from packaging.specifiers import SpecifierSet
 
 if sys.version_info >= (3, 11):
     import tomllib
+    from ionbus_build.release.config import load_config
+    from ionbus_build.release.recipes import generate
 else:
     import tomli as tomllib
 
@@ -48,14 +50,26 @@ def test_pip_all_keeps_robyn_optional():
     "platform", ["linux-64", "osx-64", "win-64", "osx-arm64"]
 )
 def test_conda_all_keeps_robyn_optional(platform):
-    recipe = ROOT / "conda-recipe" / "meta.yaml"
-    rendered = Template(recipe.read_text(encoding="utf-8")).render(
+    if sys.version_info < (3, 11):
+        pytest.skip("Generating Conda recipes requires Python 3.11+")
+
+    recipe = generate(load_config(ROOT), "0.0.0.0")
+    rendered = Template(recipe.text).render(
         environ={},
         target_platform=platform,
         pin_subpackage=lambda name, exact: name if exact else None,
     )
     outputs = {
         item["name"]: item for item in yaml.safe_load(rendered)["outputs"]
+    }
+
+    assert set(outputs) == {
+        "ionbus-flapi",
+        "ionbus-flapi-flask",
+        "ionbus-flapi-flask-dash",
+        "ionbus-flapi-fastapi",
+        "ionbus-flapi-robyn",
+        "ionbus-flapi-all",
     }
 
     def dependencies(name):

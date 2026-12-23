@@ -1,6 +1,6 @@
 [build-system]
-requires = ["setuptools>=77.0.3", "wheel"]
-build-backend = "setuptools.build_meta"
+requires = ["setuptools>=84", "wheel", "ionbus-build>=1.1.0.0,<2"]
+build-backend = "ionbus_build.backend"
 
 [project]
 name = "ionbus-flapi"
@@ -24,7 +24,15 @@ classifiers = [
   "Topic :: Internet :: WWW/HTTP :: Dynamic Content",
   "Topic :: Software Development :: Libraries :: Python Modules",
 ]
-dynamic = ["dependencies", "version"]
+dynamic = ["version"]
+dependencies = [
+    "ionbus-utils",
+    "pandas>=1.5.0",
+    "plotly>=5.0.0",
+    "markdown>=3.0.0",
+    "pyyaml>=6.0.0",
+    "pydantic-settings>=2.0.0",
+]
 
 [project.optional-dependencies]
 all = ["ionbus-flapi[flask,fastapi-dash]"]
@@ -36,6 +44,7 @@ fastapi-dash = ["ionbus-flapi[fastapi,dash]", "a2wsgi>=1.10.0"]
 test = [
   "ionbus-flapi[flask,fastapi]",
   "httpx",
+  "ionbus-build>=1.1.0.0,<2; python_version >= '3.11'",
   "jinja2",
   "packaging",
   "tomli; python_version < '3.11'",
@@ -51,12 +60,10 @@ dev = [
 ]
 
 [project.urls]
+Documentation = "https://github.com/ionbus/ionbus_flapi/blob/main/readme.md"
 Homepage = "https://github.com/ionbus/ionbus_flapi"
 Repository = "https://github.com/ionbus/ionbus_flapi"
 PyPI = "https://pypi.org/project/ionbus-flapi/"
-
-[tool.setuptools.dynamic]
-dependencies = { file = ["requirements.txt"] }
 
 [tool.black]
 line-length = 78
@@ -91,3 +98,56 @@ python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
 addopts = "-v --tb=short"
+
+[tool.ionbus-build]
+conda_channels = ["conda-forge", "ionbus"]
+anaconda_user = "ionbus"
+include_readmes = true
+exclude_directories = ["tests", "graphify-out", "conda-recipe"]
+include_files = ["*.md", "dev/*.md", "py.typed"]
+
+[tool.ionbus-build.conda]
+check_version = true
+summary = "Low-code framework for Flask, FastAPI and Robyn web applications"
+description = """
+A low-code framework for building web applications with Flask, FastAPI and Robyn.
+"""
+source = "sdist"
+# Paths are relative to the repository. Stage the file for output tests.
+test_files = ["conda-recipe/check_backend.py"]
+
+[[tool.ionbus-build.conda.outputs]]
+name = "ionbus-flapi-flask"
+extras = ["flask"]
+summary = "Flapi with Flask and Waitress"
+test_commands = ["python check_backend.py flask flask"]
+
+[[tool.ionbus-build.conda.outputs]]
+name = "ionbus-flapi-flask-dash"
+extends = ["ionbus-flapi-flask"]
+extras = ["dash"]
+summary = "Flapi with Flask, Waitress and Dash"
+test_commands = ["python check_backend.py flask flask-dash"]
+
+[[tool.ionbus-build.conda.outputs]]
+name = "ionbus-flapi-fastapi"
+extras = ["fastapi"]
+summary = "Flapi with FastAPI and Uvicorn"
+test_commands = ["python check_backend.py fastapi fastapi"]
+
+[[tool.ionbus-build.conda.outputs]]
+name = "ionbus-flapi-robyn"
+extras = ["robyn"]
+summary = "Flapi with the experimental Robyn backend"
+test_platforms = ["linux-64", "win-64", "osx-64"]
+test_commands = ["python check_backend.py robyn robyn"]
+
+[[tool.ionbus-build.conda.outputs]]
+name = "ionbus-flapi-all"
+extends = ["ionbus-flapi-flask-dash", "ionbus-flapi-fastapi"]
+extras = ["all"]
+summary = "Flapi with Flask, FastAPI and Dash support"
+test_commands = [
+    "python check_backend.py flask all",
+    "python check_backend.py fastapi all",
+]
