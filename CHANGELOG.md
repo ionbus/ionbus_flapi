@@ -23,6 +23,11 @@ The YAML `app_type` setting still defaults to `flask`.
 
 ### Added
 
+- Opt in to [two-axis scrolling](readme.md#two-axis-scrolling-and-frozen-panes)
+  with `FrameComponent(..., two_axis_scroll=True)`.
+- [Host browser assets locally](readme.md#host-the-browser-libraries-locally)
+  with `setup_project --local-assets` or `python -m ionbus_flapi.setup_assets`.
+
 The new `ionbus-flapi-robyn` Conda metapackage installs Flapi and Robyn
 where conda-forge supplies a compatible binary. The pip and Conda `all`
 bundles still include Flask, FastAPI and Dash. Requiring Robyn would

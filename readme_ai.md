@@ -163,6 +163,12 @@ frame.format_tuples = [
 ]
 ```
 
+For trackpad scrolling on both axes, pass `two_axis_scroll=True` to a
+regular `FrameComponent`. Use `grid_height=560` and `grid_width="100%"`
+to keep scrolling inside the grid. Add `"pinned": True` to the row name
+column in `format_dict` to freeze it. Shift-scroll moves horizontally.
+The option defaults to false and is unsupported on tree grids.
+
 ### PlotlyComponent
 Plotly charts (usually auto-converted from go.Figure):
 ```python
@@ -572,6 +578,18 @@ project/
     ├── __init__.py          # Can be empty
     └── endpoints.py         # Must have initialize(), MODULE_NAME
 ```
+
+## Local browser assets
+
+- New project — `python -m ionbus_flapi.setup_project my_app --local-assets`
+- Existing project — run `python -m ionbus_flapi.setup_assets` in the project root and restart the server.
+
+Setup downloads jQuery, jQuery UI, jqWidgets and Plotly with Python.
+Deploy the full `static/flapi-assets/` directory, including its `active`
+file. The framework loads the local libraries automatically except for
+jQuery UI, which is available for custom pages. Use `local_assets: false`
+to disable automatic selection. See the [setup guide](readme.md#host-the-browser-libraries-locally)
+for version overrides.
 
 ## Debugging Tips
 

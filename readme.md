@@ -369,6 +369,39 @@ frame.format_dict = {
 frame.sum_columns = ["price", "quantity"]
 ```
 
+#### Two-axis scrolling and frozen panes
+
+Set `two_axis_scroll=True` on a regular `FrameComponent` to scroll horizontally,
+vertically or diagonally with a trackpad. With a mouse, hold Shift while
+scrolling to move sideways. The option defaults to `False` and applies to
+one grid at a time. Tree grids do not support it.
+
+For a spreadsheet layout, give the grid a height so the column headers
+stay visible as the rows scroll. Limit its width so wide tables scroll
+inside the grid. Pin the row label column separately to keep it on the left.
+
+```python
+import pandas as pd
+from ionbus_flapi import FrameComponent
+
+df = pd.DataFrame({
+    f"Col{i}": [i * row for row in range(1, 101)]
+    for i in range(1, 51)
+})
+df.insert(0, "Row", [f"Row {i}" for i in range(1, 101)])
+
+grid = FrameComponent(
+    frame=df,
+    grid_width="100%",
+    grid_height=560,
+    two_axis_scroll=True,
+)
+grid.format_dict = {"Row": {"width": 110, "pinned": True}}
+```
+
+The example server demonstrates this at `Grids/FreezePanes`. This works
+with the standard grid assets and with [locally hosted libraries](#host-the-browser-libraries-locally).
+
 ### Forms
 
 Create interactive forms:
@@ -653,6 +686,50 @@ python -m ionbus_flapi.setup_project my_new_project
 ```
 
 This creates the full directory structure with a sample endpoint.
+
+### Host the browser libraries locally
+
+For a new FastAPI project, run
+
+```bash
+python -m pip install "ionbus-flapi[fastapi]"
+python -m ionbus_flapi.setup_project my_app --local-assets
+cd my_app
+python app.py config/linux.yaml
+```
+
+For an existing Flask, FastAPI or Robyn project, run this from the project
+root and restart the server.
+
+```bash
+python -m ionbus_flapi.setup_assets
+```
+
+Setup needs internet access once. It uses Python to fetch the latest
+jQuery, jquery-ui-dist, jqwidgets-scripts and plotly.js-dist-min releases
+from the npm registry and checks their SHA-512 digests. Node.js and npm
+are unnecessary. Flapi serves jQuery, Plotly and jqWidgets from the project.
+jQuery UI is available for custom pages and is not loaded automatically.
+Custom HTML and third-party components can still refer to external services.
+
+The command fills in missing styles and theme icons without replacing
+custom files. Deploy the entire `static/` directory, including
+`flapi-assets/active` and its versioned directory. Rerun setup to update.
+The selected versions are recorded in `versions.json` in that directory.
+For a repeatable install, specify exact versions, for example
+
+```bash
+python -m ionbus_flapi.setup_assets --jquery 4.1.0 --jquery-ui 1.13.3 --jqwidgets 27.2.1 --plotly 4.4.0
+```
+
+Pin jQuery and jqWidgets together when maintaining older projects.
+The scrolling demo passed WebKit tests with jQuery 3.6.0 and jqWidgets
+17.0.0, and with jQuery 4.1.0 and jqWidgets 27.2.1. Mixing jQuery 4.1.0
+with jqWidgets 17.0.0 failed during grid initialization.
+
+While a local bundle is active it takes precedence over `jqx_local`,
+`plotly_local` and `plotly_version`. Set `local_assets: false` in the app
+configuration to return to the previous behavior without deleting files.
 
 ## Maintainer releases
 

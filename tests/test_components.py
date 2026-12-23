@@ -722,3 +722,35 @@ class TestIframeComponent:
         html = c.get_html()
         assert "color: red" in html
         assert "border: 1px solid blue" in html
+
+
+class TestFrameScrolling:
+    def test_two_axis_scroll_is_opt_in(self):
+        import pandas as pd
+
+        from ionbus_flapi import FrameComponent
+
+        data = pd.DataFrame({"Row": ["A"]})
+        default = FrameComponent(data).get_document_ready_js()
+        assert "enablemousewheel" not in default
+        assert 'addEventListener("wheel"' not in default
+
+        for name in ("Prices", "Holdings"):
+            grid = FrameComponent(
+                data, name=name, grid_height=300, grid_width="100%",
+                two_axis_scroll=True, format_dict={"Row": {"pinned": True}},
+            )
+            js = grid.get_document_ready_js()
+            assert f'const grid = $("#grid{name}")' in js
+            assert "enablemousewheel: false" in js
+            assert "pinned: true" in js
+            assert 'addEventListener("wheel"' in js
+            assert 'grid.jqxGrid("scrolloffset", top + dy, left + dx)' in js
+
+    def test_tree_grid_rejects_two_axis_scroll(self):
+        import pandas as pd
+
+        from ionbus_flapi import FrameComponent
+
+        with pytest.raises(ValueError, match="two_axis_scroll"):
+            FrameComponent(pd.DataFrame(), is_treegrid=True, two_axis_scroll=True)

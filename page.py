@@ -165,19 +165,25 @@ class FlapiPage:
         """Generate HTML headers (CSS, JS includes)."""
         headers = ""
 
-        # jQuery
+        local = get_config("_asset_root")
         if self.include_jquery:
-            headers += """
-            <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.6.0/jquery.min.js"></script>
+            jquery = (
+                prepare_url(f"{local}/jquery/jquery.min.js")
+                if local
+                else "https://ajax.googleapis.com/ajax/libs/jquery/3.6.0/jquery.min.js"
+            )
+            headers += f"""
+            <script src="{jquery}"></script>
             """
 
         # Plotly - use local by default, CDN if plotly_local is False
         if self.include_plotly:
             plotly_local = get_config("plotly_local", True)
             plotly_version = get_config("plotly_version", "3.3.1")
-            if plotly_local:
+            if local or plotly_local:
                 plotly_js = prepare_url(
-                    f"/static/plotly/plotly-{plotly_version}.min.js"
+                    f"{local}/plotly/plotly.min.js" if local
+                    else f"/static/plotly/plotly-{plotly_version}.min.js"
                 )
                 headers += f"""
             <script src="{plotly_js}" charset="utf-8"></script>
@@ -191,11 +197,12 @@ class FlapiPage:
         if self.jqx_headers:
             # Use local static files by default, CDN if jqx_local is False
             jqx_local = get_config("jqx_local", True)
-            if jqx_local:
-                jqx_base_css = prepare_url("/static/jqwidgets/styles/jqx.base.css")
-                jqx_all_js = prepare_url("/static/jqwidgets/jqx-all.js")
+            if local or jqx_local:
+                root = local or "/static"
+                jqx_base_css = prepare_url(f"{root}/jqwidgets/styles/jqx.base.css")
+                jqx_all_js = prepare_url(f"{root}/jqwidgets/jqx-all.js")
                 jqx_theme_css = prepare_url(
-                    "/static/jqwidgets/styles/jqx.metrodark.css"
+                    f"{root}/jqwidgets/styles/jqx.metrodark.css"
                 )
                 headers += f"""
             <link rel="stylesheet" href="{jqx_base_css}" type="text/css" />

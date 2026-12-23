@@ -334,7 +334,8 @@ class FrameComponent(BaseComponent):
     expand_tier: int | None = None
     filterable: bool | None = False
     grid_height: int | None = None
-    grid_width: int | None = None
+    grid_width: int | str | None = None
+    two_axis_scroll: bool = False
     page_size: int | None = None
     page_size_options: list[int] | None = None
     selection_mode: str = "singlerow"
@@ -378,7 +379,7 @@ class FrameComponent(BaseComponent):
         for key in [
             "column_header_height", "default_sort_column", "editable",
             "expand_column", "expand_tier", "filterable", "grid_height",
-            "grid_width", "page_size", "page_size_options", "selection_mode",
+            "grid_width", "two_axis_scroll", "page_size", "page_size_options", "selection_mode",
             "show_headers", "sortable", "reorderable", "sort_direction",
             "treegrid_key", "treegrid_parent", "treegrid_expand",
             "treegrid_filter_mode", "is_treegrid", "treegrid_level_col",
@@ -394,6 +395,8 @@ class FrameComponent(BaseComponent):
                 self.treegrid_key = self.default_treegrid_key
                 self.treegrid_parent = self.default_treegrid_parent
             self.is_treegrid = True
+        if self.two_axis_scroll and self.is_treegrid:
+            raise ValueError("two_axis_scroll requires a regular jqxGrid")
         if self.editable and self.is_treegrid:
             raise RuntimeError(
                 "Editable tree grids are not supported in FrameComponent"
@@ -617,6 +620,9 @@ class FrameComponent(BaseComponent):
                 extra_settings_list.append(f"{pso_name}: {pso_str}")
 
         if not self.is_treegrid:
+            if self.two_axis_scroll:
+                # The built-in wheel handler prefers vertical scrolling.
+                extra_settings_list.append("enablemousewheel: false")
             extra_settings_list.extend([
                 "columnsresize: true",
                 f"autoheight: {autoheight}",
@@ -734,7 +740,34 @@ class FrameComponent(BaseComponent):
                 source: dataAdapter{self.name},
             }});
         """
+        if self.two_axis_scroll:
+            grid_js += self._wheel_js()
         return grid_js + self._click_hook_js()
+
+    def _wheel_js(self) -> str:
+        """Scroll this grid independently on both axes with a wheel or trackpad."""
+        return f"""
+            (() => {{
+                const grid = $("#grid{self.name}");
+                grid[0].addEventListener("wheel", event => {{
+                    if (event.ctrlKey || event.metaKey || event.defaultPrevented) return;
+                    const mode = event.deltaMode;
+                    let {{deltaX: dx, deltaY: dy}} = event;
+                    if (event.shiftKey && !dx) [dx, dy] = [dy, 0];
+                    if (mode === 1) {{
+                        dx *= 16;
+                        dy *= 16;
+                    }} else if (mode === 2) {{
+                        dx *= grid[0].clientWidth;
+                        dy *= grid[0].clientHeight;
+                    }}
+                    const {{top, left}} = grid.jqxGrid("scrollposition");
+                    grid.jqxGrid("scrolloffset", top + dy, left + dx);
+                    const after = grid.jqxGrid("scrollposition");
+                    if (after.top !== top || after.left !== left) event.preventDefault();
+                }}, {{passive: false}});
+            }})();
+        """
 
     def _click_hook_js(self) -> str:
         """Generate JS for click hook handlers (empty if no hooks).
