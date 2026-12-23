@@ -23,6 +23,10 @@ The YAML `app_type` setting still defaults to `flask`.
 
 ### Added
 
+- Install `ionbus-flapi[example]` and use
+  `python -m ionbus_flapi.setup_project my_demo --example` to
+  [create the full example server](readme.md#run-the-full-example-server).
+
 - JavaScript forms can [refresh dependent choices](readme.md#dependent-choices-in-javascript-forms)
   from a POST endpoint with `js_suggest_function` and `js_suggest_fields`.
 

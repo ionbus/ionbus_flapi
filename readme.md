@@ -726,6 +726,36 @@ params = extract_variables_from_address(url)
 
 ## Setup Script
 
+### Run the full example server
+
+Use the `example` extra for FastAPI, Dash, Matplotlib and PyArrow.
+Choose a new directory for the examples.
+
+```bash
+python -m pip install "ionbus-flapi[example]"
+python -m ionbus_flapi.setup_project my_demo --example
+cd my_demo
+python app.py config/local.yaml
+```
+
+Open [the local example directory](http://127.0.0.1:5080/Example_Flapi/).
+The installer downloads the app, seven endpoint groups, sample data,
+styles and icons from a single commit of the
+[example repository](https://github.com/ionbus/example_flapi_server).
+It uses the installed framework and downloads the browser libraries
+from npm. No Git checkout, Node.js or npm command is required.
+When a revision predates the asset manifest, setup uses a tested set of
+library versions. The server binds to localhost and runs only when started.
+
+- Use `--ref` with a trusted tag or commit to reproduce a specific revision.
+  The default is `main`.
+- Use `--source /path/to/example_flapi_server` instead of GitHub to test
+  a trusted checkout. This still downloads browser libraries. The server
+  runs Python code and reads pickled data from the selected source.
+- Use `--port 8080` or `--prefix Demo` to customize the local URL.
+
+### Create a starter project
+
 Use the setup script to create a new project:
 
 ```bash

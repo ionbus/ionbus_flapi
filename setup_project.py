@@ -10,8 +10,12 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import tarfile
 from pathlib import Path
 
+import yaml
+
+from ionbus_flapi.example_project import create_example
 from ionbus_flapi.static_defaults import create_static_files
 
 
@@ -338,6 +342,7 @@ def main() -> None:
 Examples:
   python -m ionbus_flapi.setup_project my_project
   python -m ionbus_flapi.setup_project my_project --prefix MyApp --port 8080
+  python -m ionbus_flapi.setup_project my_demo --example
 """,
     )
     parser.add_argument(
@@ -348,7 +353,7 @@ Examples:
         "--prefix",
         dest="proxy_prefix",
         default=None,
-        help="URL prefix for the app (defaults to project name)",
+        help="URL prefix (default: project name, or Example_Flapi with --example)",
     )
     parser.add_argument(
         "--port",
@@ -362,7 +367,44 @@ Examples:
         action="store_true",
         help="Download jQuery, jQuery UI, jqWidgets and Plotly for local hosting",
     )
+    parser.add_argument(
+        "--example",
+        action="store_true",
+        help="Download the full example server with local browser assets",
+    )
+    origin = parser.add_mutually_exclusive_group()
+    origin.add_argument(
+        "--ref",
+        help="Example repository tag, branch or commit (default main)",
+    )
+    origin.add_argument(
+        "--source",
+        type=Path,
+        help="Use a trusted local example checkout instead of GitHub",
+    )
     args = parser.parse_args()
+    if args.example:
+        try:
+            create_example(
+                Path(args.project_name),
+                port=args.port,
+                prefix=args.proxy_prefix
+                if args.proxy_prefix is not None
+                else "Example_Flapi",
+                ref=args.ref or "main",
+                source=args.source,
+            )
+        except (
+            OSError,
+            ValueError,
+            KeyError,
+            tarfile.TarError,
+            yaml.YAMLError,
+        ) as exc:
+            parser.exit(1, f"Could not create example server: {exc}\n")
+        return
+    if args.ref or args.source:
+        parser.error("--ref and --source require --example")
 
     setup_project(
         project_name=args.project_name,

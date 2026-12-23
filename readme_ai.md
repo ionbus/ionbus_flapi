@@ -589,6 +589,11 @@ project/
 
 ## Local browser assets
 
+For the complete example server, install `ionbus-flapi[example]` and run
+`python -m ionbus_flapi.setup_project my_demo --example`. Run
+`python app.py config/local.yaml` inside `my_demo`. This includes the
+seven example groups, sample data and locally hosted browser libraries.
+
 - New project — `python -m ionbus_flapi.setup_project my_app --local-assets`
 - Existing project — run `python -m ionbus_flapi.setup_assets` in the project root and restart the server.
 

@@ -91,7 +91,9 @@ def _download(folder: Path, requested: str) -> str:
     return version
 
 
-def setup_assets(project: Path, **versions: str) -> Path:
+def setup_assets(
+    project: Path, *, announce: bool = True, **versions: str
+) -> Path:
     """Keep previous releases available until a complete new set is ready."""
     vendor = project / "static" / "flapi-assets"
     vendor.mkdir(parents=True, exist_ok=True)
@@ -118,7 +120,8 @@ def setup_assets(project: Path, **versions: str) -> Path:
         marker = Path(tmp) / "active"
         marker.write_text(release, encoding="utf-8")
         marker.replace(vendor / "active")
-    print(f"Local browser assets ready in {target.resolve()}")
+    if announce:
+        print(f"Local browser assets ready in {target.resolve()}")
     return target
 
 
