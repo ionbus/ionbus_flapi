@@ -12,7 +12,7 @@ from ionbus_utils.logging_utils import logger
 from ionbus_flapi.components.layout import component_factory
 from ionbus_flapi.config import get_config
 from ionbus_flapi.request import get_request_context
-from ionbus_flapi.routing import get_url_dict, prepare_url
+from ionbus_flapi.routing import get_url_dict, prepare_asset_url, prepare_url
 
 # Default CSS classes for pages
 DEFAULT_CSS = {
@@ -165,10 +165,10 @@ class FlapiPage:
         """Generate HTML headers (CSS, JS includes)."""
         headers = ""
 
-        local = get_config("_asset_root")
+        local = get_config("_asset_versions")
         if self.include_jquery:
             jquery = (
-                prepare_url(f"{local}/jquery/jquery.min.js")
+                prepare_asset_url("jquery", "jquery.min.js")
                 if local
                 else "https://ajax.googleapis.com/ajax/libs/jquery/3.6.0/jquery.min.js"
             )
@@ -181,9 +181,9 @@ class FlapiPage:
             plotly_local = get_config("plotly_local", True)
             plotly_version = get_config("plotly_version", "3.3.1")
             if local or plotly_local:
-                plotly_js = prepare_url(
-                    f"{local}/plotly/plotly.min.js" if local
-                    else f"/static/plotly/plotly-{plotly_version}.min.js"
+                plotly_js = (
+                    prepare_asset_url("plotly", "plotly.min.js") if local
+                    else prepare_url(f"/static/plotly/plotly-{plotly_version}.min.js")
                 )
                 headers += f"""
             <script src="{plotly_js}" charset="utf-8"></script>
@@ -198,12 +198,14 @@ class FlapiPage:
             # Use local static files by default, CDN if jqx_local is False
             jqx_local = get_config("jqx_local", True)
             if local or jqx_local:
-                root = local or "/static"
-                jqx_base_css = prepare_url(f"{root}/jqwidgets/styles/jqx.base.css")
-                jqx_all_js = prepare_url(f"{root}/jqwidgets/jqx-all.js")
-                jqx_theme_css = prepare_url(
-                    f"{root}/jqwidgets/styles/jqx.metrodark.css"
-                )
+                def jqx_url(filename: str) -> str:
+                    if local:
+                        return prepare_asset_url("jqwidgets", filename)
+                    return prepare_url(f"/static/jqwidgets/{filename}")
+
+                jqx_base_css = jqx_url("styles/jqx.base.css")
+                jqx_all_js = jqx_url("jqx-all.js")
+                jqx_theme_css = jqx_url("styles/jqx.metrodark.css")
                 headers += f"""
             <link rel="stylesheet" href="{jqx_base_css}" type="text/css" />
             <script type="text/javascript" src="{jqx_all_js}"></script>

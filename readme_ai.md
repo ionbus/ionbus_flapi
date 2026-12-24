@@ -598,8 +598,11 @@ seven example groups, sample data and locally hosted browser libraries.
 - Existing project — run `python -m ionbus_flapi.setup_assets` in the project root and restart the server.
 
 Setup downloads jQuery, jQuery UI, jqWidgets and Plotly with Python.
-Deploy the full `static/flapi-assets/` directory, including its `active`
-file. The framework loads the local libraries automatically except for
+Setup preserves `static/flapi-assets/<library>/<version>/` folders.
+Startup picks the highest complete installed version of each library.
+Override individual entries in the YAML `asset_versions` mapping using
+`jquery`, `jquery-ui`, `jqwidgets` or `plotly` with an exact version or `latest`.
+The framework loads the local libraries automatically except for
 jQuery UI, which is available for custom pages. Use `local_assets: false`
 to disable automatic selection. See the [setup guide](readme.md#host-the-browser-libraries-locally)
 for version overrides.

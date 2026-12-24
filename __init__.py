@@ -48,6 +48,7 @@ from ionbus_flapi.page import (
 )
 from ionbus_flapi.routing import (
     extract_variables_from_address,
+    prepare_asset_url,
     prepare_route,
     prepare_url,
     register_api_endpoint,
@@ -117,6 +118,7 @@ __all__ = [
     "FlapiPage",
     # routing
     "extract_variables_from_address",
+    "prepare_asset_url",
     "prepare_route",
     "prepare_url",
     "register_api_endpoint",

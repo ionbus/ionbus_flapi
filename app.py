@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import inspect
 import os
-import re
 from functools import partial
 from importlib import import_module
 from pathlib import Path
@@ -17,6 +16,7 @@ import yaml
 
 from ionbus_utils.logging_utils import logger
 
+from ionbus_flapi.assets import latest_versions
 from ionbus_flapi.config import (
     get_app_name,
     get_config,
@@ -552,17 +552,11 @@ def initialize(config: str | dict) -> None:
     set_config(config_obj)
     _flapi_app = app_class()
     static = _flapi_app.app.static_folder if app_type == "flask" else "static"
-    marker = Path(static) / "flapi-assets" / "active"
-    config_obj.pop("_asset_root", None)
-    if marker.is_file() and config_obj.get("local_assets", True):
-        release = marker.read_text(encoding="utf-8").strip()
-        if not re.fullmatch(r"[0-9]+(?:[.-][0-9]+)*", release) or not (
-            marker.parent / release / "versions.json"
-        ).is_file():
-            raise InitializationError(
-                "Invalid local assets. Run python -m ionbus_flapi.setup_assets"
-            )
-        config_obj["_asset_root"] = f"/static/flapi-assets/{release}"
+    config_obj["_asset_versions"] = (
+        latest_versions(Path(static) / "flapi-assets", config_obj.get("asset_versions"))
+        if config_obj.get("local_assets", True)
+        else {}
+    )
     _server_initialized = True
 
 

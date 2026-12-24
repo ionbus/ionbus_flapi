@@ -12,7 +12,8 @@ from urllib.request import urlopen
 
 import yaml
 
-from ionbus_flapi.setup_assets import PACKAGES, VERSION, setup_assets
+from ionbus_flapi.assets import PACKAGES, VERSION
+from ionbus_flapi.setup_assets import setup_assets
 
 REPOSITORY = "ionbus/example_flapi_server"
 # Copy runtime files only. In particular, never shadow the installed package
@@ -120,22 +121,7 @@ def create_example(
 
         # Match the versions tested with these endpoints, including jQuery
         # and jqWidgets, which must be upgraded as a compatible pair.
-        try:
-            release = read("static/flapi-assets/active").decode().strip()
-        except FileNotFoundError:
-            # Earlier revisions predate setup_assets and have no manifest.
-            versions = {
-                "jquery": "4.1.0",
-                "jquery-ui": "1.13.3",
-                "jqwidgets": "27.2.1",
-                "plotly": "4.4.0",
-            }
-        else:
-            if not re.fullmatch(r"[0-9]+(?:[.-][0-9]+)*", release):
-                raise ValueError("Invalid example asset directory")
-            versions = json.loads(
-                read(f"static/flapi-assets/{release}/versions.json")
-            )
+        versions = json.loads(read("static/flapi-assets/versions.json"))
         if (
             not isinstance(versions, dict)
             or set(versions) != set(PACKAGES)

@@ -23,6 +23,9 @@ The YAML `app_type` setting still defaults to `flask`.
 
 ### Added
 
+- Install browser libraries side by side. Startup selects the newest local
+  version per library unless pinned in YAML under `asset_versions`.
+
 - Install `ionbus-flapi[example]` and use
   `python -m ionbus_flapi.setup_project my_demo --example` to
   [create the full example server](readme.md#run-the-full-example-server).

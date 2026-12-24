@@ -61,6 +61,14 @@ def prepare_url(
     return url
 
 
+def prepare_asset_url(library: str, filename: str) -> str:
+    """Return a prefixed URL for an asset selected at startup."""
+    version = get_config("_asset_versions", {}).get(library)
+    if not version:
+        raise ValueError(f"No local version selected for {library}")
+    return prepare_url(f"/static/flapi-assets/{library}/{version}/{filename}")
+
+
 def prepare_route(
     group: str | None,
     name: str,

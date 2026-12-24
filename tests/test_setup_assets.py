@@ -8,8 +8,10 @@ import tarfile
 
 import pytest
 
+from ionbus_flapi import prepare_asset_url
 from ionbus_flapi import setup_assets as assets
 from ionbus_flapi.app import initialize
+from ionbus_flapi.errors import InitializationError
 from ionbus_flapi.page import FlapiPage
 from ionbus_flapi.setup_project import setup_project
 
@@ -68,19 +70,21 @@ def test_preserve_existing_project(tmp_path, registry):
     css = static / "base.css"
     css.write_text("custom")
     target = assets.setup_assets(tmp_path)
-    jquery = target / "jquery/jquery.min.js"
+    jquery = target / "jquery/1.2.3/jquery.min.js"
     jquery.unlink()
     assert assets.setup_assets(tmp_path) == target
     assert jquery.read_bytes() == b"test"
     assert css.read_text() == "custom"
     assert (static / "themes/system.css").is_file()
 
-    marker = target.parent / "active"
+    marker = target / "versions.json"
+    before = marker.read_bytes()
+    jquery.unlink()
     registry[f"{assets.REGISTRY}/jquery/-/jquery-1.2.3.tgz"] = b"broken"
     with pytest.raises(ValueError, match="Integrity"):
         assets.setup_assets(tmp_path)
-    assert marker.read_text() == target.name
-    assert jquery.read_bytes() == b"test"
+    assert marker.read_bytes() == before
+    assert not jquery.exists()
 
 
 def test_default_setup_without_downloads(tmp_path, monkeypatch):
@@ -89,3 +93,73 @@ def test_default_setup_without_downloads(tmp_path, monkeypatch):
     static = tmp_path / "plain/static"
     assert (static / "base.css").is_file()
     assert not (static / "flapi-assets").exists()
+
+
+def test_independent_versions_and_yaml_pins(tmp_path, monkeypatch, registry):
+    vendor = assets.setup_assets(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    # Install a newer jQuery and an older Plotly in the same update.
+    for package, version in [
+        ("jquery", "1.10.0"),
+        ("plotly.js-dist-min", "1.1.0"),
+    ]:
+        base = f"{assets.REGISTRY}/{package}"
+        registry[f"{base}/{version}"] = registry[f"{base}/latest"].replace(
+            b"1.2.3", version.encode()
+        )
+        registry[f"{base}/-/{package}-{version}.tgz"] = registry[
+            f"{base}/-/{package}-1.2.3.tgz"
+        ]
+    assets.setup_assets(tmp_path, jquery="1.10.0", plotly="1.1.0")
+    assert (vendor / "jquery/1.2.3/jquery.min.js").is_file()
+    assert (vendor / "plotly/1.1.0/plotly.min.js").is_file()
+    manifest = vendor / "versions.json"
+    assert json.loads(manifest.read_text()) == {
+        "jquery": "1.10.0",
+        "jquery-ui": "1.2.3",
+        "jqwidgets": "1.2.3",
+        "plotly": "1.2.3",
+    }
+
+    # Startup discovers complete versions from disk, without npm or a manifest.
+    manifest.unlink()
+    registry.clear()
+    (vendor / "jquery/10.0.0").mkdir()
+    initialize({"app_type": "fastapi", "proxy_prefix": "Demo"})
+    page = FlapiPage("Test")
+    page.jqx_headers = True
+    headers = page._get_headers()
+    assert "/Demo/static/flapi-assets/jquery/1.10.0/jquery.min.js" in headers
+    assert "/plotly/1.2.3/plotly.min.js" in headers
+    assert "/jqwidgets/1.2.3/jqx-all.js" in headers
+    assert "/jqwidgets/1.2.3/styles/jqx.base.css" in headers
+    assert prepare_asset_url("jquery-ui", "jquery-ui.min.js") == (
+        "/Demo/static/flapi-assets/jquery-ui/1.2.3/jquery-ui.min.js"
+    )
+
+    config = tmp_path / "app.yaml"
+    config.write_text(
+        "app_type: fastapi\nasset_versions:\n"
+        "  jquery: '1.2.3'\n  jqwidgets: latest\n  plotly: '1.1.0'\n"
+    )
+    initialize(str(config))
+    headers = page._get_headers()
+    assert "/jquery/1.2.3/jquery.min.js" in headers
+    assert "/plotly/1.1.0/plotly.min.js" in headers
+    assert "/jqwidgets/1.2.3/styles/jqx.metrodark.css" in headers
+
+
+@pytest.mark.parametrize(
+    "pins",
+    [
+        {"jquery": "9.9.9"},
+        {"jquery": "../invalid"},
+        {"typo": "latest"},
+        "invalid",
+    ],
+)
+def test_invalid_pins(tmp_path, monkeypatch, registry, pins):
+    assets.setup_assets(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(InitializationError, match="asset_versions"):
+        initialize({"app_type": "fastapi", "asset_versions": pins})

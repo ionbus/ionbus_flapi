@@ -6,47 +6,41 @@ import argparse
 import base64
 import hashlib
 import json
-import re
 import shutil
 import tarfile
 import tempfile
 from pathlib import Path
 from urllib.request import urlopen
 
+from ionbus_flapi.assets import PACKAGES, VERSION, complete, latest_versions
 from ionbus_flapi.static_defaults import create_static_files
 
-# npm package, archive subtree, files required before activation
-PACKAGES = {
-    "jquery": ("jquery", "dist/", ["jquery.min.js"]),
-    "jquery-ui": (
-        "jquery-ui-dist",
-        "",
-        ["jquery-ui.min.js", "jquery-ui.min.css"],
-    ),
-    "jqwidgets": (
-        "jqwidgets-scripts",
-        "jqwidgets/",
-        [
-            "jqx-all.js",
-            "styles/jqx.base.css",
-            "styles/jqx.metrodark.css",
-        ],
-    ),
-    "plotly": ("plotly.js-dist-min", "", ["plotly.min.js"]),
-}
 REGISTRY = "https://registry.npmjs.org"
-VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
 
 
-def _download(folder: Path, requested: str) -> str:
-    package, prefix, required = PACKAGES[folder.name]
+def _download(folder: Path, requested: str, vendor: Path) -> str:
+    package = PACKAGES[folder.name][0]
     if requested != "latest" and not VERSION.fullmatch(requested):
         raise ValueError(f"Expected latest or an exact version for {package}")
+    if requested != "latest" and complete(
+        vendor / folder.name / requested, folder.name
+    ):
+        print(f"Already installed: {package} {requested}")
+        return requested
     with urlopen(f"{REGISTRY}/{package}/{requested}", timeout=30) as response:
         metadata = json.load(response)
     version = metadata["version"]
     if not VERSION.fullmatch(version) or requested not in ("latest", version):
         raise ValueError(f"Unexpected {package} version: {version}")
+    if complete(vendor / folder.name / version, folder.name):
+        print(f"Already installed: {package} {version}")
+        return version
+    _extract_package(folder, version, metadata["dist"]["integrity"])
+    return version
+
+
+def _extract_package(folder: Path, version: str, expected: str) -> None:
+    package, prefix, required = PACKAGES[folder.name]
     print(f"Downloading {package} {version}")
     url = f"{REGISTRY}/{package}/-/{package}-{version}.tgz"
     with tempfile.TemporaryFile() as archive:
@@ -56,7 +50,7 @@ def _download(folder: Path, requested: str) -> str:
                 digest.update(chunk)
                 archive.write(chunk)
         integrity = "sha512-" + base64.b64encode(digest.digest()).decode()
-        if integrity != metadata["dist"]["integrity"]:
+        if integrity != expected:
             raise ValueError(f"Integrity check failed for {package}")
         archive.seek(0)
         with tarfile.open(fileobj=archive, mode="r:gz") as tar:
@@ -88,41 +82,49 @@ def _download(folder: Path, requested: str) -> str:
     for name in required:
         if not (folder / name).is_file():
             raise ValueError(f"Missing {name} in {package} {version}")
-    return version
 
 
 def setup_assets(
     project: Path, *, announce: bool = True, **versions: str
 ) -> Path:
-    """Keep previous releases available until a complete new set is ready."""
+    """Install side-by-side releases. No files change until downloads pass."""
     vendor = project / "static" / "flapi-assets"
-    vendor.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=vendor) as tmp:
-        stage = Path(tmp) / "bundle"
+    vendor.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=vendor.parent) as tmp:
+        stage = Path(tmp)
         installed = {
-            name: _download(stage / name, versions.get(name, "latest"))
+            name: _download(
+                stage / name, versions.get(name, "latest"), vendor
+            )
             for name in PACKAGES
         }
-        manifest = json.dumps(installed, indent=2) + "\n"
-        (stage / "versions.json").write_text(manifest, encoding="utf-8")
         create_static_files(project)
-        release = "-".join(installed.values())
-        target = vendor / release
-        if target.exists():
-            # Restore missing files on a repeat run, without replacing custom files.
-            for item in stage.rglob("*"):
-                dest = target / item.relative_to(stage)
-                if item.is_file() and not dest.exists():
-                    dest.parent.mkdir(parents=True, exist_ok=True)
-                    item.rename(dest)
-        else:
-            stage.rename(target)
-        marker = Path(tmp) / "active"
-        marker.write_text(release, encoding="utf-8")
-        marker.replace(vendor / "active")
+        for name, version in installed.items():
+            src = stage / name
+            if not src.exists():
+                continue
+            target = vendor / name / version
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if not target.exists():
+                src.rename(target)
+            else:
+                # Repair an incomplete copy without replacing user edits.
+                for item in src.rglob("*"):
+                    dest = target / item.relative_to(src)
+                    if item.is_file() and not dest.exists():
+                        dest.parent.mkdir(parents=True, exist_ok=True)
+                        item.rename(dest)
+
+        # The example downloader reads this snapshot. Startup scans disk.
+        manifest = stage / "versions.json"
+        manifest.write_text(
+            json.dumps(latest_versions(vendor), indent=2) + "\n",
+            encoding="utf-8",
+        )
+        manifest.replace(vendor / "versions.json")
     if announce:
-        print(f"Local browser assets ready in {target.resolve()}")
-    return target
+        print(f"Local browser assets ready in {vendor.resolve()}")
+    return vendor
 
 
 def main() -> None:

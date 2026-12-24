@@ -27,9 +27,7 @@ def test_public_example(tmp_path, monkeypatch):
         assert url.startswith(root)
         path = url.removeprefix(root)
         paths.append(path)
-        if path == "static/flapi-assets/active":
-            return io.BytesIO(b"1.2.3")
-        if path == "static/flapi-assets/1.2.3/versions.json":
+        if path == "static/flapi-assets/versions.json":
             return io.BytesIO(json.dumps(versions).encode())
         if path == "config/macos_fastapi.yaml":
             return io.BytesIO(b"host: 0.0.0.0\nshutdown_code: '5050'\n")
@@ -104,17 +102,20 @@ def test_partial_download_is_cleaned_up(tmp_path, monkeypatch):
     assert not list(tmp_path.iterdir())
 
 
-def test_checkout_before_asset_manifest(tmp_path, monkeypatch):
+def test_local_checkout(tmp_path, monkeypatch):
     source = tmp_path / "checkout"
     for path in (*example.EXAMPLE_FILES, "config/macos_fastapi.yaml"):
         file = source / path
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text("{}")
+    manifest = source / "static/flapi-assets/versions.json"
+    manifest.parent.mkdir()
+    versions = dict.fromkeys(example.PACKAGES, "2.0.0")
+    manifest.write_text(json.dumps(versions))
     project = tmp_path / "example"
 
-    def install(folder, *, announce, **versions):
-        assert set(versions) == set(example.PACKAGES)
-        assert all(example.VERSION.fullmatch(v) for v in versions.values())
+    def install(folder, *, announce, **selected):
+        assert selected == versions
 
     monkeypatch.setattr(example, "setup_assets", install)
     monkeypatch.setattr(example, "urlopen", lambda *a, **kw: pytest.fail())
