@@ -20,19 +20,32 @@ def _is_submodule(package: Path) -> bool:
             [
                 "git",
                 "rev-parse",
-                "--show-toplevel",
+                "--show-prefix",
                 "--show-superproject-working-tree",
             ],
             cwd=package,
             capture_output=True,
             check=True,
         )
-        paths = os.fsdecode(result.stdout).splitlines()
-        return (
-            len(paths) == 2 and bool(paths[1]) and package.samefile(paths[0])
+    except FileNotFoundError as exc:
+        raise FileNotFoundError(
+            "Git was not found on PATH. Install Git to link examples."
+        ) from exc
+    except subprocess.CalledProcessError as exc:
+        lines = (
+            (exc.stderr or b"").decode(errors="replace").strip().splitlines()
         )
-    except (OSError, subprocess.CalledProcessError):
-        return False
+        detail = (
+            lines[0] if lines else f"Git exited with code {exc.returncode}"
+        )
+        raise OSError(
+            f"Cannot verify submodule at {package}: {detail}"
+        ) from exc
+
+    # Git reports an empty prefix at the worktree root. Only a submodule
+    # has a superproject. Neither check depends on Git's path syntax.
+    lines = result.stdout.splitlines()
+    return len(lines) == 2 and not lines[0] and bool(lines[1])
 
 
 def _link(target: Path, link: Path) -> None:

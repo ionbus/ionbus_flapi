@@ -17,6 +17,12 @@
 
 ### Fixes
 
+- Keep the previous app, configuration and routing active if backend
+  construction or routing setup fails.
+- Show Git errors when checking a submodule and accept Windows and
+  POSIX-style Git paths.
+- Keep ordinary text boxes with `values=[]` free of automatic suggestions
+  and placeholder text.
 - Validate local asset pins before replacing the active server, configuration
   or routing provider. A failed pin leaves the previous server intact.
 - Allow a missing or incomplete jQuery UI installation unless explicitly

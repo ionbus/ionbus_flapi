@@ -128,3 +128,56 @@ def test_windows_junction(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "symlink_to", denied)
     monkeypatch.setattr(subprocess, "run", junction)
     links._link(target, link)
+
+
+@pytest.mark.parametrize(
+    "output, expected",
+    [
+        (b"\r\nC:/repo\r\n", True),
+        (b"\n/cygdrive/c/repo\n", True),
+        (b"\n/c/repo\n", True),
+        (b"nested/\n/c/repo\n", False),
+        (b"\n", False),
+    ],
+)
+def test_git_path_styles(tmp_path, monkeypatch, output, expected):
+    (tmp_path / ".git").touch()
+
+    def git(command, **kwargs):
+        assert command[2:] == [
+            "--show-prefix",
+            "--show-superproject-working-tree",
+        ]
+        return subprocess.CompletedProcess(command, 0, stdout=output)
+
+    monkeypatch.setattr(subprocess, "run", git)
+    assert links._is_submodule(tmp_path) is expected
+
+
+@pytest.mark.parametrize(
+    "failure, message",
+    [
+        (FileNotFoundError(), "Git was not found on PATH"),
+        (
+            subprocess.CalledProcessError(
+                128, "git", stderr=b"fatal: dubious ownership\nmore details"
+            ),
+            "fatal: dubious ownership",
+        ),
+    ],
+)
+def test_git_diagnostics(tmp_path, monkeypatch, capsys, failure, message):
+    (tmp_path / ".git").touch()
+    monkeypatch.setattr(links, "EXAMPLES", tmp_path / "examples")
+
+    def fail(*args, **kwargs):
+        raise failure
+
+    monkeypatch.setattr(subprocess, "run", fail)
+    monkeypatch.setattr(sys, "argv", ["link_examples", str(tmp_path)])
+    with pytest.raises(SystemExit) as exc:
+        links.main()
+    assert exc.value.code == 1
+    error = capsys.readouterr().err
+    assert message in error
+    assert "more details" not in error

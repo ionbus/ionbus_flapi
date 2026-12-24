@@ -6,6 +6,8 @@ FlapiEnum with string constants used throughout the framework.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from ionbus_utils.enumerate import StrEnum
@@ -38,6 +40,19 @@ def set_config(config: dict) -> None:
     """
     global _config  # noqa: PLW0603
     _config = config
+
+
+@contextmanager
+def _initializing_config(config: dict) -> Iterator[None]:
+    """Make settings available to constructors and undo a failed startup."""
+    previous_config, previous_name = _config, _app_name
+    set_config(config)
+    try:
+        yield
+    except BaseException:
+        set_config(previous_config)
+        set_app_name(previous_name)
+        raise
 
 
 def get_config(field: str, default: Any = None) -> Any:

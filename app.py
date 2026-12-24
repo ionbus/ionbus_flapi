@@ -16,10 +16,10 @@ import yaml
 
 from ionbus_flapi.assets import latest_versions
 from ionbus_flapi.config import (
+    _initializing_config,
     get_app_name,
     get_config,
     set_app_name,
-    set_config,
 )
 from ionbus_flapi.errors import InitializationError, NotInitializedError
 from ionbus_flapi.response import wrap_fastapi_func, wrap_flask_func
@@ -65,8 +65,6 @@ class FlapiApp:
         self.max_threads = get_config("max_threads")
         self.use_proxy = get_config("use_proxy")
         self.proxy_prefix = get_config("proxy_prefix")
-
-        initialize_routing(self)
 
     @property
     def supports_dash(self) -> bool:
@@ -507,8 +505,7 @@ def initialize(config: str | dict) -> None:
 
     # Set title with app_name placeholder substitution
     app_name = config_obj.get("proxy_prefix") or config_obj.get("app_type")
-    default_title = "{app_name} Pages Being Served"
-    title = config_obj.get("title", default_title)
+    title = config_obj.get("title", "{app_name} Pages Being Served")
     if "{app_name}" in title:
         title = title.replace("{app_name}", app_name or "Flapi")
     config_obj["title"] = title
@@ -546,7 +543,6 @@ def initialize(config: str | dict) -> None:
     except ImportError as exc:
         raise InitializationError.dependency(app_type, exc) from exc
 
-    # Constructing a backend also replaces the global routing provider.
     # Resolve all pins while the previous server is still intact.
     config_obj["_asset_versions"] = (
         latest_versions(
@@ -555,8 +551,11 @@ def initialize(config: str | dict) -> None:
         if config_obj.get("local_assets", True)
         else {}
     )
-    set_config(config_obj)
-    _flapi_app = app_class()
+    with _initializing_config(config_obj):
+        candidate = app_class()
+        # Publish routing only after the backend has finished constructing.
+        initialize_routing(candidate)
+    _flapi_app = candidate
     _server_initialized = True
 
 

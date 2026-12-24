@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 import ionbus_flapi.app as app_module
-from ionbus_flapi import FlapiForwardPage
+from ionbus_flapi import FlapiForwardPage, routing
 from ionbus_flapi.app import (
     FlapiApp,
     _not_found_handler,
@@ -13,7 +13,7 @@ from ionbus_flapi.app import (
     get_flapi,
     initialize,
 )
-from ionbus_flapi.config import get_config, set_config
+from ionbus_flapi.config import get_app_name, get_config, set_config
 from ionbus_flapi.errors import NotInitializedError
 from ionbus_flapi.routing import URLreg, register_endpoint
 
@@ -143,3 +143,29 @@ def test_forward_page_endpoint(backend, monkeypatch):
     response = client.get("/forward")
     assert response.status_code == 200
     assert 'content="0; url=/hello"' in response.text
+
+
+@pytest.mark.parametrize("stage", ["constructor", "routing"])
+def test_failed_startup_keeps_previous_server(monkeypatch, stage):
+    initialize({"app_type": "flask", "port": 8111, "proxy_prefix": "old"})
+    previous = get_flapi()
+    provider = routing.ROUTING_PROVIDER
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("startup failed")
+
+    if stage == "constructor":
+        monkeypatch.setattr("fastapi.FastAPI", fail)
+    else:
+        monkeypatch.setattr(routing.RoutingProvider, "create", fail)
+    with pytest.raises(RuntimeError, match="startup failed"):
+        initialize({"app_type": "fastapi", "port": 8222})
+
+    assert get_flapi() is previous
+    assert routing.FLAPI_APP is previous
+    assert routing.ROUTING_PROVIDER is provider
+    assert get_app_name() == "Flask"
+    assert get_config("port") == 8111
+    assert get_config("proxy_prefix") == "old"
+    response = previous.get_app().test_client().get("/missing")
+    assert 'href="/old"' in response.text

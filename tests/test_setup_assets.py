@@ -223,7 +223,11 @@ def test_failed_pin_preserves_running_app(backend, monkeypatch, tmp_path):
     assert get_config("_asset_versions") == {}
 
 
-def test_flask_static_root(tmp_path, monkeypatch, registry):
+@pytest.mark.parametrize("backend", ["flask", "fastapi", "robyn"])
+def test_flask_static_root_survives_failed_pin(
+    tmp_path, monkeypatch, registry, backend
+):
+    pytest.importorskip(backend)
     launcher = tmp_path / "launcher"
     assets.setup_assets(launcher)
     script = launcher / "app.py"
@@ -233,7 +237,22 @@ def test_flask_static_root(tmp_path, monkeypatch, registry):
     )
     monkeypatch.chdir(tmp_path)
     runpy.run_path(str(script), run_name="__main__")
-    assert "/jquery/1.2.3/" in prepare_asset_url("jquery", "jquery.min.js")
+    previous = get_flapi()
+    provider = routing.ROUTING_PROVIDER
+    with pytest.raises(InitializationError, match="jquery"):
+        initialize(
+            {
+                "app_type": backend,
+                "asset_versions": {"jquery": "999.0.0"},
+            }
+        )
+    assert get_flapi() is previous
+    assert get_app_name() == "Flask"
+    assert routing.FLAPI_APP is previous
+    assert routing.ROUTING_PROVIDER is provider
+    url = prepare_asset_url("jquery", "jquery.min.js")
+    assert "/jquery/1.2.3/" in url
+    assert previous.get_app().test_client().get(url).data == b"test"
 
 
 @pytest.mark.parametrize("missing", [True, False])

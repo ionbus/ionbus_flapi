@@ -189,7 +189,7 @@ class FormElement:
             extra_values = ""
             value = f'value = "{self.default}"' if self.default else ""
             ts_type = "text"
-            if self.values is not None:
+            if self.values or suggestion_target:
                 if not self.placeholder:
                     self.placeholder = f"pick {self.name} value"
                 list_name = f"{self.name}_listname"

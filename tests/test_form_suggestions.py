@@ -62,3 +62,10 @@ def test_invalid_suggestion_config(save, sources, error):
 def test_empty_dropdown_keeps_default_without_suggestions():
     element = FormElement(name="ticker", values=[], default="AAPL")
     assert '<option value="AAPL" selected="selected">' in element.stringify()
+
+
+def test_empty_box_without_suggestions_is_plain_text():
+    html = FormElement(name="ticker", box=True, values=[]).stringify()
+    assert 'type="text"' in html
+    assert "datalist" not in html
+    assert "placeholder=" not in html
