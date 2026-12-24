@@ -67,7 +67,7 @@ def latest_versions(vendor: Path, pins: dict | None = None) -> dict[str, str]:
             available = ", ".join(sorted(installed)) or "none"
             raise InitializationError(
                 f"Cannot select {name} {version}. Installed versions: {available}. "
-                "Run python -m ionbus_flapi.setup_assets or update asset_versions."
+                "Run python -m ionbus_flapi.download_javascript or update asset_versions."
             )
         selected[name] = version
     return selected

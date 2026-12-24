@@ -1,17 +1,15 @@
-"""Set up the bundled example server and install its browser libraries."""
+"""Set up the bundled example server without network access."""
 
 from __future__ import annotations
 
-import json
 import shutil
 import tempfile
 from pathlib import Path
 
 import yaml
 
-from ionbus_flapi.assets import PACKAGES, VERSION
 from ionbus_flapi.link_examples import EXAMPLES, ensure_links
-from ionbus_flapi.setup_assets import setup_assets
+from ionbus_flapi.static_defaults import create_static_files
 
 
 def create_example(
@@ -51,19 +49,7 @@ def create_example(
             yaml.safe_dump(config, sort_keys=False), encoding="utf-8"
         )
 
-        # Match the versions tested with these endpoints, including jQuery
-        # and jqWidgets, which must be upgraded as a compatible pair.
-        versions = json.loads((EXAMPLES / "asset_versions.json").read_bytes())
-        if (
-            not isinstance(versions, dict)
-            or set(versions) != set(PACKAGES)
-            or not all(
-                isinstance(v, str) and VERSION.fullmatch(v)
-                for v in versions.values()
-            )
-        ):
-            raise ValueError("Invalid example asset versions")
-        setup_assets(project, announce=False, **versions)
+        create_static_files(project)
         project.rename(destination)
 
     if link:

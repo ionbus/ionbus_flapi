@@ -85,7 +85,7 @@ def create_date_range_slider(
 
 def initialize() -> None:
     """Registers Dash endpoints."""
-    equity = pd.read_pickle("sampleData/equity.pkl.gz")
+    equity = pd.read_parquet("sampleData/equity.parquet")
     InMemoryCache.put(equity, MODULE_NAME, "equity")
 
     logger.info("about to setup dash")

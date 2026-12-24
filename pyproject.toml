@@ -107,7 +107,7 @@ include_readmes = true
 exclude_directories = ["tests", "graphify-out", "conda-recipe"]
 include_files = [
     "*.md", "dev/*.md", "py.typed",
-    "examples/README.md", "examples/local.yaml", "examples/asset_versions.json",
+    "examples/README.md", "examples/local.yaml",
     "examples/sampleData/*",
 ]
 

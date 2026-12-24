@@ -134,7 +134,7 @@ def main() -> None:
         parser.add_argument(
             f"--{name}",
             dest=name,
-            default="latest",
+            default=argparse.SUPPRESS,
             help="Exact version or latest (default)",
         )
     options = vars(parser.parse_args())

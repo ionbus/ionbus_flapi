@@ -78,13 +78,14 @@ def setup_project(
 host: 0.0.0.0
 port: {port}
 proxy_prefix: {proxy_prefix}
+jqx_local: false
+plotly_local: false
 title: {proxy_prefix} Pages Being Served
 """
     create_file(base / "config" / "windows.yaml", config_content)
     create_file(base / "config" / "linux.yaml", config_content)
 
-    if not local_assets:
-        create_static_files(base)
+    create_static_files(base)
 
     # Create sample endpoint module
     sample_init = '"""Sample endpoint module."""\n'
@@ -313,15 +314,7 @@ Thumbs.db
 
     print()
     if local_assets:
-        from ionbus_flapi.setup_assets import setup_assets  # noqa: PLC0415
-
-        try:
-            setup_assets(base)
-        except (OSError, ValueError, KeyError) as exc:
-            raise SystemExit(
-                f"Project created, but asset setup failed: {exc}\n"
-                f'Retry with python -m ionbus_flapi.setup_assets "{base}"'
-            ) from exc
+        _install_assets(base)
     print("Project created successfully!")
     print()
     print("Next steps:")
@@ -331,6 +324,19 @@ Thumbs.db
     )
     print("  3. Run: python app.py config/windows.yaml")
     print(f"  4. Open: http://localhost:{port}/{proxy_prefix}/")
+
+
+def _install_assets(project: Path) -> None:
+    """Download only after the project is usable, so a retry is safe."""
+    from ionbus_flapi.setup_assets import setup_assets  # noqa: PLC0415
+
+    try:
+        setup_assets(project)
+    except (OSError, ValueError, KeyError, tarfile.TarError) as exc:
+        raise SystemExit(
+            f"Project created, but asset setup failed: {exc}\n"
+            f'Retry with python -m ionbus_flapi.download_javascript "{project}"'
+        ) from exc
 
 
 def main() -> None:
@@ -343,6 +349,7 @@ Examples:
   python -m ionbus_flapi.setup_project my_project
   python -m ionbus_flapi.setup_project my_project --prefix MyApp --port 8080
   python -m ionbus_flapi.setup_project my_demo --example
+  python -m ionbus_flapi.setup_project my_demo --example --local-assets
   python -m ionbus_flapi.setup_project dev_demo --example --link
 """,
     )
@@ -371,7 +378,7 @@ Examples:
     parser.add_argument(
         "--example",
         action="store_true",
-        help="Copy the bundled example server with local browser assets",
+        help="Create the bundled example server without downloading libraries",
     )
     parser.add_argument(
         "--link",
@@ -399,6 +406,8 @@ Examples:
             yaml.YAMLError,
         ) as exc:
             parser.exit(1, f"Could not create example server: {exc}\n")
+        if args.local_assets:
+            _install_assets(Path(args.project_name))
         return
 
     setup_project(

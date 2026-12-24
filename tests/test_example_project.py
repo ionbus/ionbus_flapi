@@ -1,28 +1,18 @@
 """Exercise the example installer without network access or executing downloads."""
 
-import json
 import sys
 
 import pytest
 import yaml
 
 from ionbus_flapi import example_project as example
+from ionbus_flapi import setup_assets as assets
 from ionbus_flapi.setup_project import main
 
 
 def test_bundled_example(tmp_path, monkeypatch):
     project = tmp_path / "demo"
-    versions = json.loads(
-        (example.EXAMPLES / "asset_versions.json").read_bytes()
-    )
-
-    def install(folder, *, announce, **selected):
-        assert not project.exists()
-        assert selected == versions
-        (folder / "static").mkdir()
-        (folder / "static/installed").touch()
-
-    monkeypatch.setattr(example, "setup_assets", install)
+    monkeypatch.setattr(assets, "urlopen", lambda *a, **kw: pytest.fail())
     monkeypatch.setattr(
         sys,
         "argv",
@@ -37,13 +27,14 @@ def test_bundled_example(tmp_path, monkeypatch):
         ],
     )
     main()
-    assert (project / "static/installed").exists()
+    assert (project / "static/base.css").exists()
+    assert not (project / "static/flapi-assets").exists()
     for name in (
         "app.py",
         "Forms/endpoints.py",
         "sampleData/l2Frames.pkl.gz",
-        "sampleData/equity.pkl.gz",
-        "sampleData/to_color_data.pkl.gz",
+        "sampleData/equity.parquet",
+        "sampleData/to_color_data.parquet",
         "sampleData/example_positions.parquet",
         "sampleData/treegrid_data.csv",
     ):
@@ -73,6 +64,8 @@ def test_bundled_example(tmp_path, monkeypatch):
     }
 
     assert "shutdown_code" not in config
+    assert config["jqx_local"] is False
+    assert config["plotly_local"] is False
 
 
 def test_existing_destination_is_untouched(tmp_path):
@@ -83,11 +76,26 @@ def test_existing_destination_is_untouched(tmp_path):
     assert original.read_text() == "original"
 
 
-def test_partial_download_is_cleaned_up(tmp_path, monkeypatch):
-    def fail(*args, **kwargs):
-        raise OSError("download failed")
+def test_optional_assets_and_retry(tmp_path, monkeypatch):
+    project = tmp_path / "demo"
+    calls = []
 
-    monkeypatch.setattr(example, "setup_assets", fail)
-    with pytest.raises(OSError, match="download failed"):
-        example.create_example(tmp_path / "demo")
-    assert not list(tmp_path.iterdir())
+    def install(folder, **selected):
+        assert (folder / "app.py").is_file()
+        calls.append((folder, selected))
+        if len(calls) == 1:
+            raise OSError("download failed")
+
+    monkeypatch.setattr(assets, "setup_assets", install)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["setup_project", str(project), "--example", "--local-assets"],
+    )
+    with pytest.raises(SystemExit, match="ionbus_flapi.download_javascript"):
+        main()
+    assert (project / "static/base.css").exists()
+    assert (project / "config/local.yaml").exists()
+    monkeypatch.setattr(sys, "argv", ["download_javascript", str(project)])
+    assets.main()
+    assert calls == [(project, {}), (project, {})]

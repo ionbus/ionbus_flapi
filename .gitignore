@@ -42,4 +42,3 @@ uv.lock
 
 !/examples/sampleData/*
 !/examples/*.yaml
-!/examples/*.json

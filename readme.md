@@ -747,9 +747,21 @@ python -c "from ionbus_flapi import examples; print(examples.__path__[0])"
 ```
 
 The `--example` command copies the bundled app, seven endpoint groups and
-sample data into a new directory. It creates local styles and icons and
-downloads browser libraries from npm using `examples/asset_versions.json`.
-You can edit the copy independently. Git and Node.js are unnecessary.
+sample data into a new directory. It creates styles and icons offline.
+The browser needs internet access to load libraries from CDNs by default.
+To host the libraries locally, run the following from the project directory
+and restart the server.
+
+```bash
+python -m ionbus_flapi.download_javascript
+```
+
+This downloads the latest versions from npm. To create the project
+and install the latest versions in one command, use
+`python -m ionbus_flapi.setup_project my_demo --example --local-assets`.
+If the download fails, the project remains usable and you can retry the
+asset command separately. Git and Node.js are unnecessary.
+
 The example revision follows the installed package version. Use `--port 8080`
 or `--prefix Demo` to customize the local URL.
 
@@ -799,7 +811,7 @@ For an existing Flask, FastAPI or Robyn project, run this from the project
 root and restart the server.
 
 ```bash
-python -m ionbus_flapi.setup_assets
+python -m ionbus_flapi.download_javascript
 ```
 
 Setup needs internet access once. It uses Python to fetch the latest
@@ -809,13 +821,17 @@ are unnecessary. Flapi serves jQuery, Plotly and jqWidgets from the project.
 jQuery UI is available for custom pages and is not loaded automatically.
 Custom HTML and third-party components can still refer to external services.
 
+Our December 24, 2026 download retrieved jQuery 4.1.0, jQuery UI 1.13.3,
+jqWidgets 27.2.1 and Plotly.js 4.4.0. Each run requests the latest npm
+release for every library whose version you omit.
+
 The command fills in missing styles and icons without replacing custom
 files. Rerun setup to check npm for updates. Each library lives under
 `static/flapi-assets/<library>/<version>/`. Existing versions stay in place.
 For example, install a second combination alongside the latest releases.
 
 ```bash
-python -m ionbus_flapi.setup_assets --jquery 3.6.0 --jquery-ui 1.12.1 --jqwidgets 17.0.0 --plotly 3.3.1
+python -m ionbus_flapi.download_javascript --jquery 3.6.0 --jquery-ui 1.12.1 --jqwidgets 17.0.0 --plotly 3.3.1
 ```
 
 At startup Flapi scans the local folders once and chooses the highest
@@ -841,10 +857,8 @@ reference. Editing this file does not change startup selection.
 For custom pages, `prepare_asset_url("jquery-ui", "jquery-ui.min.js")`
 returns the versioned URL with the application's proxy prefix.
 
-Pin jQuery and jqWidgets together when maintaining older projects.
-The scrolling demo passed WebKit tests with jQuery 3.6.0 and jqWidgets
-17.0.0, and with jQuery 4.1.0 and jqWidgets 27.2.1. Mixing jQuery 4.1.0
-with jqWidgets 17.0.0 failed during grid initialization.
+Pin versions you have tested together. Flapi selects each library
+independently, so test the combination when upgrading.
 
 Managed local versions take precedence over `jqx_local`,
 `plotly_local` and `plotly_version`. Set `local_assets: false` in the app

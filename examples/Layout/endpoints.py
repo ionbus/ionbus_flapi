@@ -53,7 +53,7 @@ def _cleanup_layout_cache() -> None:
 def initialize() -> None:
     """Initialize Layout Endpoints."""
     data = {}
-    data["equity"] = pd.read_pickle("sampleData/equity.pkl.gz")
+    data["equity"] = pd.read_parquet("sampleData/equity.parquet")
     InMemoryCache.put_many(data, MODULE_NAME)
 
     # Older ionbus-utils caches are released with the process.

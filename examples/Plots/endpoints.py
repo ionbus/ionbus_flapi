@@ -36,7 +36,7 @@ ImageComponent for Matplotlib.
 def initialize() -> None:
     """Initialize Plot Endpoints."""
     data = {}
-    data["equity"] = pd.read_pickle("sampleData/equity.pkl.gz")
+    data["equity"] = pd.read_parquet("sampleData/equity.parquet")
     InMemoryCache.put_many(data, MODULE_NAME)
 
     register_endpoint(

@@ -4,6 +4,8 @@ import base64
 import hashlib
 import io
 import json
+import runpy
+import sys
 import tarfile
 
 import pytest
@@ -163,3 +165,34 @@ def test_invalid_pins(tmp_path, monkeypatch, registry, pins):
     monkeypatch.chdir(tmp_path)
     with pytest.raises(InitializationError, match="asset_versions"):
         initialize({"app_type": "fastapi", "asset_versions": pins})
+
+
+def test_download_javascript(tmp_path, monkeypatch, registry):
+    monkeypatch.setattr(sys, "argv", ["download_javascript", str(tmp_path)])
+    runpy.run_module("ionbus_flapi.download_javascript", run_name="__main__")
+    manifest = tmp_path / "static/flapi-assets/versions.json"
+    assert json.loads(manifest.read_text()) == dict.fromkeys(
+        assets.PACKAGES, "1.2.3"
+    )
+
+
+def test_download_javascript_selects_individual_versions(
+    tmp_path, monkeypatch, registry
+):
+    base = f"{assets.REGISTRY}/jquery"
+    registry[f"{base}/3.6.0"] = registry[f"{base}/latest"].replace(
+        b"1.2.3", b"3.6.0"
+    )
+    registry[f"{base}/-/jquery-3.6.0.tgz"] = registry[
+        f"{base}/-/jquery-1.2.3.tgz"
+    ]
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["download_javascript", str(tmp_path), "--jquery", "3.6.0"],
+    )
+    assets.main()
+    manifest = tmp_path / "static/flapi-assets/versions.json"
+    expected = dict.fromkeys(assets.PACKAGES, "1.2.3")
+    expected["jquery"] = "3.6.0"
+    assert json.loads(manifest.read_text()) == expected

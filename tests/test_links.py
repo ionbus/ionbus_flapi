@@ -6,7 +6,6 @@ from pathlib import Path
 
 import pytest
 
-from ionbus_flapi import example_project
 from ionbus_flapi import link_examples as links
 from ionbus_flapi.setup_project import main
 
@@ -23,9 +22,6 @@ def test_repeat_setup(tmp_path):
 
 def test_linked_server(tmp_path, monkeypatch):
     project = tmp_path / "linked server"
-    monkeypatch.setattr(
-        example_project, "setup_assets", lambda *args, **kwargs: None
-    )
     monkeypatch.setattr(
         sys, "argv", ["setup_project", str(project), "--example", "--link"]
     )

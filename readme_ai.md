@@ -600,11 +600,14 @@ for working patterns. Start with `Forms` for dependent suggestions and
 For the complete example server, install `ionbus-flapi[example]` and run
 `python -m ionbus_flapi.setup_project my_demo --example`. Run
 `python app.py config/local.yaml` inside `my_demo`. This includes the
-seven example groups, sample data and locally hosted browser libraries.
+seven example groups and sample data. Setup works offline. Browsers use
+CDNs until you run `python -m ionbus_flapi.download_javascript`
+in the project and restart. Add `--local-assets` to `--example` to
+download the latest versions during creation.
 
 - For framework development, `--example --link` links endpoint groups and sample data directly to the package. Edits affect the package. Use `--example` alone for independent projects.
 - New project — `python -m ionbus_flapi.setup_project my_app --local-assets`
-- Existing project — run `python -m ionbus_flapi.setup_assets` in the project root and restart the server.
+- Existing project — run `python -m ionbus_flapi.download_javascript` in the project root and restart the server.
 
 Setup downloads jQuery, jQuery UI, jqWidgets and Plotly with Python.
 Setup preserves `static/flapi-assets/<library>/<version>/` folders.

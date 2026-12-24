@@ -86,8 +86,8 @@ def fix_stock_sym(value: str) -> str:
 def initialize() -> None:
     """Initialize Grid Endpoints."""
     data = {}
-    data["equity"] = pd.read_pickle("sampleData/equity.pkl.gz")
-    data["to_color"] = pd.read_pickle("sampleData/to_color_data.pkl.gz")
+    data["equity"] = pd.read_parquet("sampleData/equity.parquet")
+    data["to_color"] = pd.read_parquet("sampleData/to_color_data.parquet")
     data["treegrid_frame"] = pd.read_csv("sampleData/treegrid_data.csv")
     positions = pd.read_parquet("sampleData/example_positions.parquet")
     positions["Maturity"] = positions["Maturity"].apply(fix_maturity)

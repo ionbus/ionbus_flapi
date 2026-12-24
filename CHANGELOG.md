@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Changed
+
+- `--example` now creates a project offline with CDN browser libraries.
+  Add `--local-assets` to download them during setup or run
+  `python -m ionbus_flapi.download_javascript` separately.
+- The equity and color grid samples now use Parquet. The multi-frame
+  L2 sample remains a compressed pickle.
+
 ### Breaking changes
 
 - For FastAPI with Dash, replace the pip extra `[fastapi,dash]` with
@@ -42,7 +50,7 @@ The YAML `app_type` setting still defaults to `flask`.
 - Opt in to [two-axis scrolling](readme.md#two-axis-scrolling-and-frozen-panes)
   with `FrameComponent(..., two_axis_scroll=True)`.
 - [Host browser assets locally](readme.md#host-the-browser-libraries-locally)
-  with `setup_project --local-assets` or `python -m ionbus_flapi.setup_assets`.
+  with `setup_project --local-assets` or `python -m ionbus_flapi.download_javascript`.
 
 The new `ionbus-flapi-robyn` Conda metapackage installs Flapi and Robyn
 where conda-forge supplies a compatible binary. The pip and Conda `all`
