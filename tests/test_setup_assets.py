@@ -10,9 +10,10 @@ import tarfile
 
 import pytest
 
-from ionbus_flapi import prepare_asset_url
+from ionbus_flapi import get_flapi, prepare_asset_url, routing
 from ionbus_flapi import setup_assets as assets
 from ionbus_flapi.app import initialize
+from ionbus_flapi.config import get_app_name, get_config
 from ionbus_flapi.errors import InitializationError
 from ionbus_flapi.page import FlapiPage
 from ionbus_flapi.setup_project import setup_project
@@ -123,7 +124,7 @@ def test_independent_versions_and_yaml_pins(tmp_path, monkeypatch, registry):
         "plotly": "1.2.3",
     }
 
-    # Startup discovers complete versions from disk, without npm or a manifest.
+    # Startup discovers versions without npm or a manifest.
     manifest.unlink()
     registry.clear()
     (vendor / "jquery/10.0.0").mkdir()
@@ -196,3 +197,72 @@ def test_download_javascript_selects_individual_versions(
     expected = dict.fromkeys(assets.PACKAGES, "1.2.3")
     expected["jquery"] = "3.6.0"
     assert json.loads(manifest.read_text()) == expected
+
+
+@pytest.mark.parametrize("backend", ["flask", "fastapi", "robyn"])
+def test_failed_pin_preserves_running_app(backend, monkeypatch, tmp_path):
+    pytest.importorskip(backend)
+
+    monkeypatch.chdir(tmp_path)
+    initialize({"app_type": "fastapi", "port": 8111})
+    previous = get_flapi()
+    provider = routing.ROUTING_PROVIDER
+    with pytest.raises(InitializationError, match="jquery"):
+        initialize(
+            {
+                "app_type": backend,
+                "port": 8222,
+                "asset_versions": {"jquery": "999.0.0"},
+            }
+        )
+    assert get_flapi() is previous
+    assert routing.FLAPI_APP is previous
+    assert routing.ROUTING_PROVIDER is provider
+    assert get_app_name() == "FastAPI"
+    assert get_config("port") == 8111
+    assert get_config("_asset_versions") == {}
+
+
+def test_flask_static_root(tmp_path, monkeypatch, registry):
+    launcher = tmp_path / "launcher"
+    assets.setup_assets(launcher)
+    script = launcher / "app.py"
+    script.write_text(
+        "from ionbus_flapi import initialize\n"
+        "initialize({'app_type': 'flask'})\n"
+    )
+    monkeypatch.chdir(tmp_path)
+    runpy.run_path(str(script), run_name="__main__")
+    assert "/jquery/1.2.3/" in prepare_asset_url("jquery", "jquery.min.js")
+
+
+@pytest.mark.parametrize("missing", [True, False])
+def test_optional_jquery_ui(tmp_path, monkeypatch, registry, missing):
+    vendor = assets.setup_assets(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ui = vendor / "jquery-ui"
+    if missing:
+        ui.rename(tmp_path / "disabled")
+    else:
+        (ui / "1.2.3/jquery-ui.min.css").unlink()
+    initialize({"app_type": "fastapi"})
+    assert "/jquery/1.2.3/" in prepare_asset_url("jquery", "jquery.min.js")
+    with pytest.raises(ValueError, match="jquery-ui"):
+        prepare_asset_url("jquery-ui", "jquery-ui.min.js")
+    for pin in ("latest", "1.2.3"):
+        with pytest.raises(InitializationError, match="jquery-ui"):
+            initialize(
+                {
+                    "app_type": "fastapi",
+                    "asset_versions": {"jquery-ui": pin},
+                }
+            )
+
+
+def test_missing_integrity(tmp_path, registry):
+    registry[f"{assets.REGISTRY}/jquery/1.2.3"] = (
+        b'{"version":"1.2.3","dist":{}}'
+    )
+    with pytest.raises(ValueError, match="SHA-512.*jquery 1.2.3"):
+        assets.setup_assets(tmp_path, jquery="1.2.3")
+    assert not (tmp_path / "static/flapi-assets").exists()

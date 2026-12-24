@@ -35,7 +35,13 @@ def _download(folder: Path, requested: str, vendor: Path) -> str:
     if complete(vendor / folder.name / version, folder.name):
         print(f"Already installed: {package} {version}")
         return version
-    _extract_package(folder, version, metadata["dist"]["integrity"])
+    integrity = metadata.get("dist", {}).get("integrity")
+    if not isinstance(integrity, str) or not integrity.startswith("sha512-"):
+        raise ValueError(
+            f"npm supplies no SHA-512 integrity checksum for {package} "
+            f"{version}. Choose a different version."
+        )
+    _extract_package(folder, version, integrity)
     return version
 
 
@@ -115,7 +121,7 @@ def setup_assets(
                         dest.parent.mkdir(parents=True, exist_ok=True)
                         item.rename(dest)
 
-        # Record a snapshot for reproducing tested asset versions. Startup scans disk.
+        # Record installed versions for reference. Startup scans disk.
         manifest = stage / "versions.json"
         manifest.write_text(
             json.dumps(latest_versions(vendor), indent=2) + "\n",

@@ -319,9 +319,7 @@ Thumbs.db
     print()
     print("Next steps:")
     print(f"  1. cd {project_name}")
-    print(
-        "  2. Install the FastAPI extra if needed: pip install 'ionbus-flapi[fastapi]'"
-    )
+    print("  2. If needed, run pip install 'ionbus-flapi[fastapi]'")
     print("  3. Run: python app.py config/windows.yaml")
     print(f"  4. Open: http://localhost:{port}/{proxy_prefix}/")
 
@@ -335,7 +333,8 @@ def _install_assets(project: Path) -> None:
     except (OSError, ValueError, KeyError, tarfile.TarError) as exc:
         raise SystemExit(
             f"Project created, but asset setup failed: {exc}\n"
-            f'Retry with python -m ionbus_flapi.download_javascript "{project}"'
+            "Retry with python -m ionbus_flapi.download_javascript "
+            f'"{project}"'
         ) from exc
 
 
@@ -361,7 +360,7 @@ Examples:
         "--prefix",
         dest="proxy_prefix",
         default=None,
-        help="URL prefix (default: project name, or Example_Flapi with --example)",
+        help="URL prefix (defaults to project name or Example_Flapi)",
     )
     parser.add_argument(
         "--port",
@@ -373,17 +372,17 @@ Examples:
     parser.add_argument(
         "--local-assets",
         action="store_true",
-        help="Download jQuery, jQuery UI, jqWidgets and Plotly for local hosting",
+        help="Download jQuery, jQuery UI, jqWidgets and Plotly locally",
     )
     parser.add_argument(
         "--example",
         action="store_true",
-        help="Create the bundled example server without downloading libraries",
+        help="Create the example server (downloads are optional)",
     )
     parser.add_argument(
         "--link",
         action="store_true",
-        help="Link example groups and sampleData. Edits change the package.",
+        help="Link example groups and sampleData from a Flapi Git submodule",
     )
     args = parser.parse_args()
     if args.link and not args.example:

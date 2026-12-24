@@ -26,7 +26,10 @@ def test_robyn_without_prefix(monkeypatch):
 
     flapi.register_endpoint(None, "hello", lambda: "Hello", show_in_dir=False)
     flapi.register_endpoint(
-        None, "forward", lambda: flapi.FlapiForwardPage("/hello"), show_in_dir=False
+        None,
+        "forward",
+        lambda: flapi.FlapiForwardPage("/hello"),
+        show_in_dir=False,
     )
     flapi.register_api_endpoint(
         None, "echo", lambda: flapi.get_request_context().json, methods="POST"

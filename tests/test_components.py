@@ -753,4 +753,6 @@ class TestFrameScrolling:
         from ionbus_flapi import FrameComponent
 
         with pytest.raises(ValueError, match="two_axis_scroll"):
-            FrameComponent(pd.DataFrame(), is_treegrid=True, two_axis_scroll=True)
+            FrameComponent(
+                pd.DataFrame(), is_treegrid=True, two_axis_scroll=True
+            )

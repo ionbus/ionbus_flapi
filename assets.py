@@ -58,6 +58,9 @@ def latest_versions(vendor: Path, pins: dict | None = None) -> dict[str, str]:
                 for path in folder.iterdir()
                 if VERSION.fullmatch(path.name) and complete(path, name)
             ]
+        if name == "jquery-ui" and not installed and name not in pins:
+            # Only custom pages use this library.
+            continue
         version = pins.get(name, "latest")
         if version == "latest" and installed:
             version = max(
@@ -66,8 +69,10 @@ def latest_versions(vendor: Path, pins: dict | None = None) -> dict[str, str]:
         if version not in installed:
             available = ", ".join(sorted(installed)) or "none"
             raise InitializationError(
-                f"Cannot select {name} {version}. Installed versions: {available}. "
-                "Run python -m ionbus_flapi.download_javascript or update asset_versions."
+                f"Cannot select {name} {version}. "
+                f"Installed versions: {available}. "
+                "Run python -m ionbus_flapi.download_javascript "
+                "or update asset_versions."
             )
         selected[name] = version
     return selected

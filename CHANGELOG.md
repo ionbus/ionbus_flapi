@@ -12,6 +12,67 @@
 
 ### Breaking changes
 
+- `--example --link` and `ionbus_flapi.link_examples` now require Git
+  and a Flapi submodule checkout. Use `--example` for independent copies.
+
+### Fixes
+
+- Validate local asset pins before replacing the active server, configuration
+  or routing provider. A failed pin leaves the previous server intact.
+- Allow a missing or incomplete jQuery UI installation unless explicitly
+  requested in `asset_versions`.
+- Identify the npm package and version when a SHA-512 checksum is missing.
+- Restore the default choice for ordinary dropdowns with `values=[]`.
+  Dependent suggestion targets still start empty.
+
+## 1.0.0.0 — 2026-12-24
+
+### Breaking changes
+
+- Removed `setup_project --example` options `--ref` and `--source`.
+  The example sources now match the installed Flapi version.
+
+### Added
+
+- Ship the [example sources and data](examples/README.md) in every install.
+- Use `python -m ionbus_flapi.setup_project dev_demo --example --link`
+  to [link the bundled examples](readme.md#link-examples-for-development)
+  or `python -m ionbus_flapi.link_examples` in an existing checkout.
+- Install browser libraries side by side. Startup selects the newest
+  complete local version per library unless pinned in YAML with
+  `asset_versions`.
+
+## 0.3.0.0 — 2026-12-24
+
+### Added
+
+- Added `ionbus-flapi[example]` and `setup_project --example` to
+  download a demo server from GitHub.
+- JavaScript forms can [refresh dependent choices](readme.md#dependent-choices-in-javascript-forms)
+  from a POST endpoint with `js_suggest_function` and `js_suggest_fields`.
+- Opt in to [two-axis scrolling](readme.md#two-axis-scrolling-and-frozen-panes)
+  with `FrameComponent(..., two_axis_scroll=True)`.
+- Added `setup_project --local-assets` and `python -m ionbus_flapi.setup_assets`.
+  Local hosting can select newer jQuery and Plotly.js releases than
+  the CDN defaults.
+
+### Fixes
+
+- Render `FlapiPage` subclasses such as `FlapiForwardPage` as HTML on
+  Flask, FastAPI and Robyn. This fixes the invalid response body error
+  when forwarding to a new chat.
+
+## 0.2.1.0 — 2026-12-23
+
+### Changed
+
+- Switched pip and Conda packaging to IonBus Build. Both builds use
+  `pyproject.toml` to generate release metadata.
+
+## 0.2.0.0 — 2026-12-13
+
+### Breaking changes
+
 - For FastAPI with Dash, replace the pip extra `[fastapi,dash]` with
   `[fastapi-dash]`. Only the FastAPI integration needs `a2wsgi`.
   The `all` extra still installs it. Existing Conda bundles are unchanged.
@@ -21,36 +82,7 @@
 - Flapi's Flask query dictionaries now keep the last value of a repeated
   parameter, matching FastAPI and Robyn.
 
-The base `ionbus-flapi` package no longer installs Flask, FastAPI, Dash or
-their server dependencies. To keep Flask, FastAPI and Dash, use
-`ionbus-flapi-all` with Conda or Pixi, or `ionbus-flapi[all]` with pip.
-For one server, install `ionbus-flapi-flask` or `ionbus-flapi-fastapi`
-with Conda or Pixi. These correspond to the pip extras `[flask]` and
-`[fastapi]`. See the [installation guide](readme.md#installation).
-The YAML `app_type` setting still defaults to `flask`.
-
 ### Added
-
-- Install browser libraries side by side. Startup selects the newest local
-  version per library unless pinned in YAML under `asset_versions`.
-
-- Use `python -m ionbus_flapi.setup_project dev_demo --example --link`
-  to [link the bundled examples](readme.md#link-examples-for-development)
-  or `python -m ionbus_flapi.link_examples` in an existing checkout.
-- Ship the [example sources and data](examples/README.md) in every install.
-  The example installer now uses the installed version and drops the
-  repository selectors `--ref` and `--source`.
-  Install `ionbus-flapi[example]` and use
-  `python -m ionbus_flapi.setup_project my_demo --example` to
-  [create the full example server](readme.md#run-the-full-example-server).
-
-- JavaScript forms can [refresh dependent choices](readme.md#dependent-choices-in-javascript-forms)
-  from a POST endpoint with `js_suggest_function` and `js_suggest_fields`.
-
-- Opt in to [two-axis scrolling](readme.md#two-axis-scrolling-and-frozen-panes)
-  with `FrameComponent(..., two_axis_scroll=True)`.
-- [Host browser assets locally](readme.md#host-the-browser-libraries-locally)
-  with `setup_project --local-assets` or `python -m ionbus_flapi.download_javascript`.
 
 The new `ionbus-flapi-robyn` Conda metapackage installs Flapi and Robyn
 where conda-forge supplies a compatible binary. The pip and Conda `all`
@@ -64,9 +96,6 @@ Select the experimental Robyn backend with `app_type: robyn` after installing
 `ionbus-flapi[robyn]`. It serves pages, APIs and LiveData without Flask or
 FastAPI. Install `ionbus-flapi[robyn,dash]` for experimental in-process
 Dash support on the same port.
-
-`ionbus-flapi-flask-dash` installs Flask, Waitress and Dash without FastAPI.
-The matching pip command is `pip install "ionbus-flapi[flask,dash]"`.
 
 ### Fixes
 
@@ -87,6 +116,25 @@ headers when forwarding requests to Flask.
 
 The index now renders ungrouped routes on all backends and respects
 `show_in_dir=False` for hidden routes.
+
+## 0.1.0.0 — 2026-12-12
+
+### Breaking changes
+
+The base `ionbus-flapi` package no longer installs Flask, FastAPI, Dash or
+their server dependencies. To keep Flask, FastAPI and Dash, use
+`ionbus-flapi-all` with Conda or Pixi, or `ionbus-flapi[all]` with pip.
+For one server, install `ionbus-flapi-flask` or `ionbus-flapi-fastapi`
+with Conda or Pixi. These correspond to the pip extras `[flask]` and
+`[fastapi]`. See the [installation guide](readme.md#installation).
+The YAML `app_type` setting still defaults to `flask`.
+
+### Added
+
+`ionbus-flapi-flask-dash` installs Flask, Waitress and Dash without FastAPI.
+The matching pip command is `pip install "ionbus-flapi[flask,dash]"`.
+
+### Fixes
 
 Unknown URLs now return HTTP 404 on Flask and FastAPI while retaining the
 custom error page and home link.

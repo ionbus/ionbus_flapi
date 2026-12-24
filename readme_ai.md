@@ -605,7 +605,9 @@ CDNs until you run `python -m ionbus_flapi.download_javascript`
 in the project and restart. Add `--local-assets` to `--example` to
 download the latest versions during creation.
 
-- For framework development, `--example --link` links endpoint groups and sample data directly to the package. Edits affect the package. Use `--example` alone for independent projects.
+- For framework development, `--example --link` requires a Git submodule
+  checkout of `ionbus_flapi`. Edits affect the submodule. Use `--example`
+  alone for independent projects.
 - New project — `python -m ionbus_flapi.setup_project my_app --local-assets`
 - Existing project — run `python -m ionbus_flapi.download_javascript` in the project root and restart the server.
 

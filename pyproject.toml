@@ -41,7 +41,7 @@ robyn = ["robyn>=0.88.0,<0.89"]
 fastapi = ["fastapi>=0.100.0", "uvicorn>=0.20.0", "python-multipart>=0.0.6"]
 dash = ["dash>=2.0.0"]
 fastapi-dash = ["ionbus-flapi[fastapi,dash]", "a2wsgi>=1.10.0"]
-example = ["ionbus-flapi[fastapi-dash]", "matplotlib", "pyarrow"]
+example = ["ionbus-flapi[fastapi-dash]", "matplotlib"]
 test = [
   "ionbus-flapi[flask,fastapi]",
   "httpx",

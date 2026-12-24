@@ -57,3 +57,8 @@ def test_invalid_suggestion_config(save, sources, error):
             js_suggest_function="/suggest",
             js_suggest_fields=sources,
         )
+
+
+def test_empty_dropdown_keeps_default_without_suggestions():
+    element = FormElement(name="ticker", values=[], default="AAPL")
+    assert '<option value="AAPL" selected="selected">' in element.stringify()

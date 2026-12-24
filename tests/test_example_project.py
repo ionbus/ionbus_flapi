@@ -1,4 +1,4 @@
-"""Exercise the example installer without network access or executing downloads."""
+"""Exercise the example installer without network access."""
 
 import sys
 

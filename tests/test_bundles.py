@@ -12,6 +12,7 @@ from packaging.specifiers import SpecifierSet
 if sys.version_info >= (3, 11):
     import tomllib
     from ionbus_build.release.config import load_config
+    from ionbus_build.release.files import selected
     from ionbus_build.release.recipes import generate
 else:
     import tomli as tomllib
@@ -96,3 +97,27 @@ def test_conda_all_keeps_robyn_optional(platform):
     assert ("python check_backend.py robyn robyn" in commands) == (
         platform != "osx-arm64"
     )
+
+
+def test_build_includes_examples():
+    if sys.version_info < (3, 11):
+        pytest.skip("Building packages requires Python 3.11+")
+
+    with (ROOT / "pyproject.toml").open("rb") as config:
+        settings = tomllib.load(config)["tool"]["ionbus-build"]
+    included = selected(ROOT, settings)
+    expected = {
+        "examples/app.py",
+        "examples/README.md",
+        "examples/local.yaml",
+        "examples/sampleData/equity.parquet",
+        "examples/sampleData/to_color_data.parquet",
+        "examples/sampleData/example_positions.parquet",
+        "examples/sampleData/treegrid_data.csv",
+        "examples/sampleData/l2Frames.pkl.gz",
+    }
+    expected.update(
+        p.relative_to(ROOT).as_posix()
+        for p in (ROOT / "examples").rglob("*.py")
+    )
+    assert expected <= included.keys()

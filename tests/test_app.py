@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import pytest
 
+import ionbus_flapi.app as app_module
+from ionbus_flapi import FlapiForwardPage
 from ionbus_flapi.app import (
     FlapiApp,
     _not_found_handler,
@@ -13,6 +15,16 @@ from ionbus_flapi.app import (
 )
 from ionbus_flapi.config import get_config, set_config
 from ionbus_flapi.errors import NotInitializedError
+from ionbus_flapi.routing import URLreg, register_endpoint
+
+
+def _client(backend):
+    app = get_flapi().get_app()
+    if backend == "flask":
+        return app.test_client()
+    from fastapi.testclient import TestClient  # noqa: PLC0415
+
+    return TestClient(app)
 
 
 class TestNotFoundHandler:
@@ -32,13 +44,7 @@ class TestNotFoundHandler:
     @pytest.mark.parametrize("backend", ["flask", "fastapi"])
     def test_unknown_url_returns_404(self, backend):
         initialize({"app_type": backend, "proxy_prefix": "Example_Flapi"})
-        app = get_flapi().get_app()
-        if backend == "flask":
-            client = app.test_client()
-        else:
-            from fastapi.testclient import TestClient
-
-            client = TestClient(app)
+        client = _client(backend)
 
         response = client.get("/nope")
         assert response.status_code == 404
@@ -54,8 +60,6 @@ class TestNotFoundHandler:
 
 @pytest.mark.parametrize("backend", ["flask", "fastapi"])
 def test_index_with_ungrouped_routes(backend, monkeypatch):
-    from ionbus_flapi.routing import URLreg, register_endpoint
-
     monkeypatch.setattr(URLreg, "address_set", set())
     monkeypatch.setattr(URLreg, "endpoints", {})
     initialize({"app_type": backend, "proxy_prefix": "demo"})
@@ -64,13 +68,7 @@ def test_index_with_ungrouped_routes(backend, monkeypatch):
     )
     register_endpoint(None, "hidden", lambda: "Hidden", show_in_dir=False)
     _register_core_routes()
-    app = get_flapi().get_app()
-    if backend == "flask":
-        client = app.test_client()
-    else:
-        from fastapi.testclient import TestClient
-
-        client = TestClient(app)
+    client = _client(backend)
 
     response = client.get("/demo")
     assert response.status_code == 200
@@ -118,8 +116,6 @@ class TestGetFlapi:
     def test_raises_before_initialize(self):
         """Test that NotInitializedError is raised before init."""
         # Reset state
-        import ionbus_flapi.app as app_module
-
         app_module._flapi_app = None
         app_module._server_initialized = False
 
@@ -133,3 +129,17 @@ class TestFlapiApp:
     def test_server_type(self):
         """Test server_type returns NONE for base class."""
         assert FlapiApp.server_type() == "NONE"
+
+
+@pytest.mark.parametrize("backend", ["flask", "fastapi"])
+def test_forward_page_endpoint(backend, monkeypatch):
+    monkeypatch.setattr(URLreg, "address_set", set())
+    monkeypatch.setattr(URLreg, "endpoints", {})
+    initialize({"app_type": backend})
+    register_endpoint(
+        None, "forward", lambda: FlapiForwardPage("/hello"), show_in_dir=False
+    )
+    client = _client(backend)
+    response = client.get("/forward")
+    assert response.status_code == 200
+    assert 'content="0; url=/hello"' in response.text

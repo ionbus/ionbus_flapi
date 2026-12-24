@@ -14,8 +14,6 @@ from typing import TYPE_CHECKING, Any
 
 import yaml
 
-from ionbus_utils.logging_utils import logger
-
 from ionbus_flapi.assets import latest_versions
 from ionbus_flapi.config import (
     get_app_name,
@@ -33,6 +31,7 @@ from ionbus_flapi.routing import (
     register_endpoint_page,
 )
 from ionbus_flapi.shutdown import shutdown_endpoint
+from ionbus_utils.logging_utils import logger
 
 if TYPE_CHECKING:
     from fastapi import FastAPI, Request
@@ -100,25 +99,12 @@ class FlaskFlapiApp(FlapiApp):
 
     app: Flask
 
-    def __init__(self):
+    def __init__(self, import_name: str, root_path: str):
         from flask import Flask
 
         super().__init__()
-
-        # Get the calling module's directory for static files
-        frm = inspect.stack()[2]
-        mod = inspect.getmodule(frm[0])
-        if not mod:
-            raise InitializationError(
-                "Initialization must not occur from a headless file."
-            )
-        try:
-            root_path = os.path.dirname(mod.__file__)  # type: ignore
-        except AttributeError:
-            root_path = ""
-
         self.app = Flask(
-            mod.__name__,
+            import_name,
             root_path=root_path,
             static_url_path=prepare_url("/static"),
         )
@@ -239,8 +225,10 @@ class RobynFlapiApp(FlapiApp):
 
     def __init__(self):
         from concurrent.futures import ThreadPoolExecutor
+
         from robyn import Robyn
         from robyn.argument_parser import Config
+
         from ionbus_flapi.shutdown import begin_shutdown
 
         super().__init__()
@@ -385,9 +373,9 @@ def _index_page() -> str:
     <meta charset="UTF-8">
     <title>{title}</title>
     <link rel="stylesheet" type="text/css"
-        href="{prepare_url('/static/base.css')}">
+        href="{prepare_url("/static/base.css")}">
     <link id="flapiTheme" rel="stylesheet" type="text/css"
-        href="{prepare_url(f'/static/themes/{theme}.css')}">
+        href="{prepare_url(f"/static/themes/{theme}.css")}">
     {theme_js}
     <style>
         .icon {{ height: 30px; width: 30px; cursor: pointer; }}
@@ -399,7 +387,7 @@ def _index_page() -> str:
 <body>
     <div id="themeDiv">
         <span>Theme: </span>
-        <img src="{prepare_url(f'/static/assets/{theme}-mode.svg')}"
+        <img src="{prepare_url(f"/static/assets/{theme}-mode.svg")}"
             class="icon" id="themeButton" onclick="cycleTheme()"
             title="Click to cycle: system -> light -> dark" />
     </div>
@@ -505,7 +493,7 @@ def initialize(config: str | dict) -> None:
         with open(config, encoding="utf-8") as f:
             config_obj: dict = yaml.safe_load(f)
     else:
-        config_obj = config
+        config_obj = config.copy()
 
     # Set defaults
     config_obj.setdefault("app_type", "flask")
@@ -526,8 +514,17 @@ def initialize(config: str | dict) -> None:
     config_obj["title"] = title
 
     app_type = config_obj["app_type"]
+    static = Path("static")
     if app_type == "flask":
-        app_class = FlaskFlapiApp
+        # Flask serves static files relative to the launcher's module.
+        mod = inspect.getmodule(inspect.stack()[1].frame)
+        if not mod:
+            raise InitializationError(
+                "Initialization must not occur from a headless file."
+            )
+        root_path = os.path.dirname(getattr(mod, "__file__", "") or "")
+        static = Path(root_path) / "static"
+        app_class = partial(FlaskFlapiApp, mod.__name__, root_path)
         dependencies = ("flask", "waitress")
     elif app_type == "robyn":
         app_class = RobynFlapiApp
@@ -549,14 +546,17 @@ def initialize(config: str | dict) -> None:
     except ImportError as exc:
         raise InitializationError.dependency(app_type, exc) from exc
 
-    set_config(config_obj)
-    _flapi_app = app_class()
-    static = _flapi_app.app.static_folder if app_type == "flask" else "static"
+    # Constructing a backend also replaces the global routing provider.
+    # Resolve all pins while the previous server is still intact.
     config_obj["_asset_versions"] = (
-        latest_versions(Path(static) / "flapi-assets", config_obj.get("asset_versions"))
+        latest_versions(
+            static / "flapi-assets", config_obj.get("asset_versions")
+        )
         if config_obj.get("local_assets", True)
         else {}
     )
+    set_config(config_obj)
+    _flapi_app = app_class()
     _server_initialized = True
 
 

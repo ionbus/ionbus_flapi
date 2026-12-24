@@ -1,5 +1,7 @@
 """Default local styles and theme icons shared by both setup commands."""
 
+from __future__ import annotations
+
 from pathlib import Path
 
 
@@ -138,16 +140,25 @@ button {
     write_missing(base / "static" / "themes" / "dark.css", dark_css)
 
     # Create theme SVG assets
-    system_svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-  <circle cx="12" cy="12" r="4" fill="currentColor"/>
-  <path d="M12 2v2m0 16v2M4 12H2m20 0h-2m-2.93-7.07l-1.41 1.41m-9.9 9.9l-1.41 1.41m0-12.73l1.41 1.41m9.9 9.9l1.41 1.41" stroke="currentColor" stroke-width="2" fill="none"/>
-</svg>"""
+    system_svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">\n'
+        '  <circle cx="12" cy="12" r="4" fill="currentColor"/>\n'
+        '  <path d="M12 2v2m0 16v2M4 12H2m20 0h-2m-2.93-7.07l-1.41 '
+        "1.41m-9.9 9.9l-1.41 1.41m0-12.73l1.41 1.41m9.9 9.9l1.41 "
+        '1.41" stroke="currentColor" stroke-width="2" fill="none"/>\n'
+        "</svg>"
+    )
     write_missing(base / "static" / "assets" / "system-mode.svg", system_svg)
 
-    light_svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-  <circle cx="12" cy="12" r="5" fill="currentColor"/>
-  <path d="M12 1v3m0 16v3M4.22 4.22l2.12 2.12m11.32 11.32l2.12 2.12M1 12h3m16 0h3M4.22 19.78l2.12-2.12m11.32-11.32l2.12-2.12" stroke="currentColor" stroke-width="2" fill="none"/>
-</svg>"""
+    light_svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">\n'
+        '  <circle cx="12" cy="12" r="5" fill="currentColor"/>\n'
+        '  <path d="M12 1v3m0 16v3M4.22 4.22l2.12 2.12m11.32 '
+        "11.32l2.12 2.12M1 12h3m16 0h3M4.22 "
+        '19.78l2.12-2.12m11.32-11.32l2.12-2.12" stroke="currentColor" '
+        'stroke-width="2" fill="none"/>\n'
+        "</svg>"
+    )
     write_missing(base / "static" / "assets" / "light-mode.svg", light_svg)
 
     dark_svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">

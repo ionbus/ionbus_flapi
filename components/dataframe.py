@@ -379,7 +379,8 @@ class FrameComponent(BaseComponent):
         for key in [
             "column_header_height", "default_sort_column", "editable",
             "expand_column", "expand_tier", "filterable", "grid_height",
-            "grid_width", "two_axis_scroll", "page_size", "page_size_options", "selection_mode",
+            "grid_width", "two_axis_scroll", "page_size", "page_size_options",
+            "selection_mode",
             "show_headers", "sortable", "reorderable", "sort_direction",
             "treegrid_key", "treegrid_parent", "treegrid_expand",
             "treegrid_filter_mode", "is_treegrid", "treegrid_level_col",
@@ -745,12 +746,13 @@ class FrameComponent(BaseComponent):
         return grid_js + self._click_hook_js()
 
     def _wheel_js(self) -> str:
-        """Scroll this grid independently on both axes with a wheel or trackpad."""
+        """Scroll this grid on both axes with a wheel or trackpad."""
         return f"""
             (() => {{
                 const grid = $("#grid{self.name}");
                 grid[0].addEventListener("wheel", event => {{
-                    if (event.ctrlKey || event.metaKey || event.defaultPrevented) return;
+                    if (event.ctrlKey || event.metaKey ||
+                        event.defaultPrevented) return;
                     const mode = event.deltaMode;
                     let {{deltaX: dx, deltaY: dy}} = event;
                     if (event.shiftKey && !dx) [dx, dy] = [dy, 0];
@@ -764,7 +766,9 @@ class FrameComponent(BaseComponent):
                     const {{top, left}} = grid.jqxGrid("scrollposition");
                     grid.jqxGrid("scrolloffset", top + dy, left + dx);
                     const after = grid.jqxGrid("scrollposition");
-                    if (after.top !== top || after.left !== left) event.preventDefault();
+                    if (after.top !== top || after.left !== left) {{
+                        event.preventDefault();
+                    }}
                 }}, {{passive: false}});
             }})();
         """

@@ -424,7 +424,8 @@ form = FormComponent(
 Set `js_suggest_function` to a POST endpoint and `js_suggest_fields` to
 the names of the controls that drive the suggestions. Declare an empty
 dropdown with `values=[]`. Add `box=True` for a search box that also
-accepts free text.
+accepts free text. Outside a suggestion target, a dropdown with an empty
+list keeps its default option.
 
 ```python
 from ionbus_flapi import (
@@ -728,7 +729,8 @@ params = extract_variables_from_address(url)
 
 ### Run the full example server
 
-Use the `example` extra for FastAPI, Dash, Matplotlib and PyArrow.
+Use the `example` extra for FastAPI, Dash and Matplotlib.
+Flapi already gets PyArrow through `ionbus-utils` for reading Parquet files.
 Choose a new directory for the examples.
 
 ```bash
@@ -767,17 +769,17 @@ or `--prefix Demo` to customize the local URL.
 
 ### Link examples for development
 
-To work directly on the package's examples, run this from the directory
-containing your `ionbus_flapi` source checkout or use an editable install.
+Both linking commands require Git and an `ionbus_flapi` Git submodule.
+Run them from the parent checkout so Python imports the submodule.
+Standalone clones and ordinary package installations cannot create links.
 
 ```bash
 python -m ionbus_flapi.setup_project dev_demo --example --link
 ```
 
 The launcher, config and static assets belong to the new project.
-**Edits to the linked endpoint groups and sampleData change the package.**
-With a regular installation those changes can disappear on upgrade. Use
-plain `--example` for an independent copy.
+**Edits to linked endpoint groups and sampleData change the submodule.**
+Use plain `--example` for an independent copy from any installation.
 
 To link just the groups and data into an existing directory, run
 `python -m ionbus_flapi.link_examples dev_demo`. The directory defaults
@@ -818,7 +820,12 @@ Setup needs internet access once. It uses Python to fetch the latest
 jQuery, jquery-ui-dist, jqwidgets-scripts and plotly.js-dist-min releases
 from the npm registry and checks their SHA-512 digests. Node.js and npm
 are unnecessary. Flapi serves jQuery, Plotly and jqWidgets from the project.
-jQuery UI is available for custom pages and is not loaded automatically.
+The downloader includes jqWidgets. Review the
+[jqWidgets license](https://jqwidgets.com/license/) before using it in a
+commercial project.
+Flapi does not load jQuery UI automatically. Startup skips it if no
+complete version is installed, unless you explicitly request `jquery-ui`
+in `asset_versions` (including `latest`).
 Custom HTML and third-party components can still refer to external services.
 
 Our December 24, 2026 download retrieved jQuery 4.1.0, jQuery UI 1.13.3,
@@ -842,6 +849,8 @@ an older version alone does not downgrade the app.
 Use `asset_versions` in the server YAML to select specific releases.
 Omitted libraries and `latest` both select the newest installed version.
 A missing pin fails startup and lists the versions available locally.
+An existing server keeps its configuration if a new pin fails validation.
+The Plotly.js download is independent of the Python `plotly` version.
 
 ```yaml
 asset_versions:

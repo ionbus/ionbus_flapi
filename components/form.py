@@ -7,17 +7,17 @@ from __future__ import annotations
 
 import json
 import re
-from typing import TYPE_CHECKING, Any, Callable, Sequence
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any, Callable
 
 import pandas as pd
-
-from ionbus_utils.enumerate import Enumerate
-from ionbus_utils.exceptions import log_exception
-from ionbus_utils.logging_utils import logger
 
 from ionbus_flapi.components.base import BaseComponent
 from ionbus_flapi.request import get_request_context
 from ionbus_flapi.response import RedirectResponse
+from ionbus_utils.enumerate import Enumerate
+from ionbus_utils.exceptions import log_exception
+from ionbus_utils.logging_utils import logger
 
 if TYPE_CHECKING:
     from ionbus_flapi.page import FlapiPage
@@ -95,10 +95,14 @@ class FormElement:
         spacing: str = "",
         table: bool = False,
         class_name: str | None = None,
+        *,
+        suggestion_target: bool = False,
     ) -> str:
         """Returns needed HTML text."""
         width = f'style="min-width:{self.min_width_px}px;"'
-        extra = f"{width} {self.extra_element}" if self.extra_element else width
+        extra = (
+            f"{width} {self.extra_element}" if self.extra_element else width
+        )
 
         if table:
             br, tr1, tr2, th1, th2, td1, td2, td1l, tdcbx = (
@@ -189,7 +193,9 @@ class FormElement:
                 if not self.placeholder:
                     self.placeholder = f"pick {self.name} value"
                 list_name = f"{self.name}_listname"
-                value += f' list="{list_name}" placeholder="{self.placeholder}"'
+                value += (
+                    f' list="{list_name}" placeholder="{self.placeholder}"'
+                )
                 extra_values = f'   <datalist id="{list_name}">'
                 for item in self.values or []:
                     extra_values += f'  <option value="{item}">'
@@ -268,7 +274,8 @@ class FormElement:
         {td2}{tr2}\n"""
 
         # Drop down selection
-        values = self.values if self.values is not None else [self.default]
+        # Only dependent dropdowns start empty while awaiting suggestions.
+        values = self.values or ([] if suggestion_target else [self.default])
         if isinstance(values, list):
             values = {x: x for x in values}
         options = ""
@@ -315,7 +322,9 @@ _SUGGEST_JS = """
                 for (const [value, label] of entries) {
                     list.append(new Option(label, value));
                 }
-                if (select && entries.some(([value]) => String(value) === previous)) {
+                if (select && entries.some(
+                    ([value]) => String(value) === previous
+                )) {
                     control.value = previous;
                 }
             }
@@ -323,7 +332,9 @@ _SUGGEST_JS = """
             function refresh(event) {
                 const formData = Object.fromEntries(sources.map(name => {
                     const input = field(name);
-                    return [name, input.type === "checkbox" ? input.checked : input.value];
+                    const value = input.type === "checkbox"
+                        ? input.checked : input.value;
+                    return [name, value];
                 }));
                 const body = JSON.stringify({formData});
                 if (body === lastBody) return;
@@ -343,20 +354,28 @@ _SUGGEST_JS = """
                         dataType: "json", data: body,
                         success(result) {
                             if (body !== lastBody) return;
-                            targets.forEach(name => update(name, result[name]));
+                            targets.forEach(name =>
+                                update(name, result[name])
+                            );
                         },
                         error(xhr, reason) {
-                            if (reason === "abort" || body !== lastBody) return;
+                            if (reason === "abort" || body !== lastBody) {
+                                return;
+                            }
                             targets.forEach(name => update(name, []));
                             lastBody = undefined;
-                            status.textContent = "Could not load suggestions. Change a field to retry.";
+                            status.textContent =
+                                "Could not load suggestions. " +
+                                "Change a field to retry.";
                         },
                         complete(xhr, reason) {
                             if (reason !== "abort") submit.disabled = false;
                         }
                     });
                 }
-                if (event && event.target.matches("input[type=text],input[type=search],textarea")) {
+                if (event && event.target.matches(
+                    "input[type=text],input[type=search],textarea"
+                )) {
                     timer = setTimeout(load, 200);
                 } else {
                     load();
@@ -412,12 +431,24 @@ class FormComponent(BaseComponent):
 
         # Set attributes from kwargs
         for key in [
-            "action", "form_class_name", "on_submit_code", "show_spinner",
-            "submit", "table", "use_post", "js_save_function",
-            "js_load_function", "js_history_function", "history_title",
-            "js_suggest_function", "js_suggest_fields",
-            "js_results", "js_loading_text", "ctrl_enter_name",
-            "save_button_text", "not_empty_fields",
+            "action",
+            "form_class_name",
+            "on_submit_code",
+            "show_spinner",
+            "submit",
+            "table",
+            "use_post",
+            "js_save_function",
+            "js_load_function",
+            "js_history_function",
+            "history_title",
+            "js_suggest_function",
+            "js_suggest_fields",
+            "js_results",
+            "js_loading_text",
+            "ctrl_enter_name",
+            "save_button_text",
+            "not_empty_fields",
         ]:
             if key in kwargs:
                 setattr(self, key, kwargs.pop(key))
@@ -425,12 +456,14 @@ class FormComponent(BaseComponent):
         if self.js_suggest_function or self.js_suggest_fields:
             if not self.js_save_function or not self.js_suggest_function:
                 raise ValueError(
-                    "Suggestions require js_save_function and js_suggest_function"
+                    "Suggestions require js_save_function and "
+                    "js_suggest_function"
                 )
             if isinstance(self.js_suggest_fields, str):
                 self.js_suggest_fields = [self.js_suggest_fields]
             sources = {
-                el.name for el in elements
+                el.name
+                for el in elements
                 if not el.section and not (el.checkbox and el.values)
             }
             if not self.js_suggest_fields or not set(
@@ -462,9 +495,17 @@ class FormComponent(BaseComponent):
             if element.section:
                 spacing = "&nbsp;" * 4
                 break
+        targets = (
+            set(self._suggest_targets())
+            if self.js_suggest_function
+            else set()
+        )
         for element in self.elements:
             all_options += element.stringify(
-                spacing, self.table, self.form_class_name
+                spacing,
+                self.table,
+                self.form_class_name,
+                suggestion_target=element.name in targets,
             )
 
         if self.table:
@@ -527,26 +568,30 @@ class FormComponent(BaseComponent):
         if not self.js_suggest_function:
             return js
 
-        config = json.dumps({
-            "formId": self.name,
-            "url": self.js_suggest_function,
-            "sources": list(self.js_suggest_fields),
-            "targets": self._suggest_targets(),
-        }).replace("<", r"\u003c")
+        config = json.dumps(
+            {
+                "formId": self.name,
+                "url": self.js_suggest_function,
+                "sources": list(self.js_suggest_fields),
+                "targets": self._suggest_targets(),
+            }
+        ).replace("<", r"\u003c")
         return f"(() => {{\n{js}{_SUGGEST_JS}({config});\n}})();"
 
     def _suggest_targets(self) -> list[str]:
         return [
-            el.name for el in self.elements
+            el.name
+            for el in self.elements
             if el.values == []
             and el.name not in self.js_suggest_fields
-            and not (el.checkbox or el.section or el.calendar or el.text_area_dim)
-            and el.hidden_value is None and el.fixed_value is None
+            and not (
+                el.checkbox or el.section or el.calendar or el.text_area_dim
+            )
+            and el.hidden_value is None
+            and el.fixed_value is None
         ]
 
-    def _js_save_no_reload(
-        self, form_vars: str, grids_vars: str
-    ) -> str:
+    def _js_save_no_reload(self, form_vars: str, grids_vars: str) -> str:
         """Returns javascript for a save without a reload."""
         results_or_message = ""
         if self.js_results:
@@ -653,8 +698,9 @@ class FormComponent(BaseComponent):
                     contentType: 'application/json',
                     data: JSON.stringify(formData),
                     success: function(response) {{
-                        {'$("#loadingIndicator").hide();'
-                            if self.js_loading_text else ''}
+                        {
+            '$("#loadingIndicator").hide();' if self.js_loading_text else ""
+        }
                         // redirect if requested
                         if (response.redirect_url) {{
                             window.location.href = response.redirect_url;
@@ -662,8 +708,9 @@ class FormComponent(BaseComponent):
                        {results_or_message}
                     }},
                     error: function(xhr, status, error) {{
-                        {'$("#loadingIndicator").hide();'
-                            if self.js_loading_text else ''}
+                        {
+            '$("#loadingIndicator").hide();' if self.js_loading_text else ""
+        }
                         var errorMessage = "Error: " + error;
                         try {{
                             var responseJson = JSON.parse(xhr.responseText);
@@ -706,7 +753,7 @@ class FormComponent(BaseComponent):
             if self.on_submit_code:
                 submit_code += (
                     f"var x = {self.on_submit_code}; "
-                    f"if (x == null || !x) {{ hideSpinner(); }} return x;\""
+                    f'if (x == null || !x) {{ hideSpinner(); }} return x;"'
                 )
             else:
                 submit_code += 'return true;" '

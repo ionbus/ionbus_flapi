@@ -1,16 +1,74 @@
 """Check example links without requiring Windows symlink privileges."""
 
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
+from ionbus_flapi import example_project
 from ionbus_flapi import link_examples as links
 from ionbus_flapi.setup_project import main
 
 
-def test_repeat_setup(tmp_path):
+@pytest.fixture
+def submodule(tmp_path, monkeypatch):
+    """Register a local Git submodule without fetching or committing."""
+    if not shutil.which("git"):
+        pytest.skip("Linking requires Git")
+    parent = tmp_path / "source checkout"
+    package = parent / "ionbus_flapi"
+    for folder in (parent, package):
+        subprocess.run(["git", "init", "-q", str(folder)], check=True)
+    assert not links._is_submodule(package)
+    # The parent's gitlink is what distinguishes a submodule from a clone.
+    subprocess.run(
+        [
+            "git",
+            "update-index",
+            "--add",
+            "--cacheinfo",
+            "160000," + "1" * 40 + ",ionbus_flapi",
+        ],
+        cwd=parent,
+        check=True,
+    )
+    examples = package / "examples"
+    shutil.copytree(links.EXAMPLES, examples)
+    monkeypatch.setattr(links, "EXAMPLES", examples)
+    monkeypatch.setattr(example_project, "EXAMPLES", examples)
+
+
+@pytest.mark.parametrize("command", ["setup_project", "link_examples"])
+def test_installed_package_cannot_link(
+    tmp_path, monkeypatch, capsys, command
+):
+    installed = tmp_path / "site-packages" / "ionbus_flapi" / "examples"
+    shutil.copytree(links.EXAMPLES, installed)
+    monkeypatch.setattr(links, "EXAMPLES", installed)
+    monkeypatch.setattr(example_project, "EXAMPLES", installed)
+    project = tmp_path / "demo"
+    args = [command, str(project)]
+    if command == "setup_project":
+        args.extend(["--example", "--link"])
+    else:
+        project.mkdir()
+    monkeypatch.setattr(sys, "argv", args)
+    with pytest.raises(SystemExit) as exc:
+        if command == "setup_project":
+            main()
+        else:
+            links.main()
+    assert exc.value.code == 1
+    assert "Git submodule" in capsys.readouterr().err
+    if command == "setup_project":
+        assert not project.exists()
+    else:
+        assert not list(project.iterdir())
+
+
+def test_repeat_setup(tmp_path, submodule):
     links.ensure_links(tmp_path)
     links.ensure_links(tmp_path)
     for endpoint in links.EXAMPLES.glob("*/endpoints.py"):
@@ -20,7 +78,7 @@ def test_repeat_setup(tmp_path):
     assert (tmp_path / "sampleData").samefile(links.EXAMPLES / "sampleData")
 
 
-def test_linked_server(tmp_path, monkeypatch):
+def test_linked_server(tmp_path, monkeypatch, submodule):
     project = tmp_path / "linked server"
     monkeypatch.setattr(
         sys, "argv", ["setup_project", str(project), "--example", "--link"]
@@ -43,7 +101,7 @@ def test_link_requires_example(tmp_path, monkeypatch):
     assert not project.exists()
 
 
-def test_conflict_preserves_local_files(tmp_path):
+def test_conflict_preserves_local_files(tmp_path, submodule):
     conflict = tmp_path / "Plots"
     conflict.mkdir()
     (conflict / "mine.py").touch()

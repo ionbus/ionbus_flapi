@@ -170,7 +170,10 @@ class FlapiPage:
             jquery = (
                 prepare_asset_url("jquery", "jquery.min.js")
                 if local
-                else "https://ajax.googleapis.com/ajax/libs/jquery/3.6.0/jquery.min.js"
+                else (
+                    "https://ajax.googleapis.com/ajax/libs/"
+                    "jquery/3.6.0/jquery.min.js"
+                )
             )
             headers += f"""
             <script src="{jquery}"></script>
@@ -183,7 +186,9 @@ class FlapiPage:
             if local or plotly_local:
                 plotly_js = (
                     prepare_asset_url("plotly", "plotly.min.js") if local
-                    else prepare_url(f"/static/plotly/plotly-{plotly_version}.min.js")
+                    else prepare_url(
+                        f"/static/plotly/plotly-{plotly_version}.min.js"
+                    )
                 )
                 headers += f"""
             <script src="{plotly_js}" charset="utf-8"></script>

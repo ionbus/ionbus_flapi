@@ -1,4 +1,6 @@
-"""Link the bundled example directories into an existing development server."""
+"""Link examples from a Flapi Git submodule into a development server."""
+
+from __future__ import annotations
 
 import argparse
 import os
@@ -7,6 +9,30 @@ from pathlib import Path
 
 EXAMPLES = Path(__file__).resolve().with_name("examples")
 WINDOWS = os.name == "nt"
+
+
+def _is_submodule(package: Path) -> bool:
+    """Verify the imported package itself is the root of a Git submodule."""
+    if not (package / ".git").exists():
+        return False
+    try:
+        result = subprocess.run(
+            [
+                "git",
+                "rev-parse",
+                "--show-toplevel",
+                "--show-superproject-working-tree",
+            ],
+            cwd=package,
+            capture_output=True,
+            check=True,
+        )
+        paths = os.fsdecode(result.stdout).splitlines()
+        return (
+            len(paths) == 2 and bool(paths[1]) and package.samefile(paths[0])
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return False
 
 
 def _link(target: Path, link: Path) -> None:
@@ -41,6 +67,12 @@ def _link(target: Path, link: Path) -> None:
 
 def ensure_links(root: Path) -> None:
     """Check every destination before creating any missing links."""
+    if not _is_submodule(EXAMPLES.parent):
+        raise PermissionError(
+            "Linking requires ionbus_flapi to be a Git submodule "
+            "and Git to be available. Use --example without --link "
+            "to create an independent copy."
+        )
     root = root.resolve(strict=True)
     endpoints = sorted(EXAMPLES.glob("*/endpoints.py"))
     if not endpoints:
