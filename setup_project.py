@@ -343,6 +343,7 @@ Examples:
   python -m ionbus_flapi.setup_project my_project
   python -m ionbus_flapi.setup_project my_project --prefix MyApp --port 8080
   python -m ionbus_flapi.setup_project my_demo --example
+  python -m ionbus_flapi.setup_project dev_demo --example --link
 """,
     )
     parser.add_argument(
@@ -370,29 +371,25 @@ Examples:
     parser.add_argument(
         "--example",
         action="store_true",
-        help="Download the full example server with local browser assets",
+        help="Copy the bundled example server with local browser assets",
     )
-    origin = parser.add_mutually_exclusive_group()
-    origin.add_argument(
-        "--ref",
-        help="Example repository tag, branch or commit (default main)",
-    )
-    origin.add_argument(
-        "--source",
-        type=Path,
-        help="Use a trusted local example checkout instead of GitHub",
+    parser.add_argument(
+        "--link",
+        action="store_true",
+        help="Link example groups and sampleData. Edits change the package.",
     )
     args = parser.parse_args()
+    if args.link and not args.example:
+        parser.error("--link requires --example")
     if args.example:
         try:
             create_example(
                 Path(args.project_name),
                 port=args.port,
+                link=args.link,
                 prefix=args.proxy_prefix
                 if args.proxy_prefix is not None
                 else "Example_Flapi",
-                ref=args.ref or "main",
-                source=args.source,
             )
         except (
             OSError,
@@ -403,8 +400,6 @@ Examples:
         ) as exc:
             parser.exit(1, f"Could not create example server: {exc}\n")
         return
-    if args.ref or args.source:
-        parser.error("--ref and --source require --example")
 
     setup_project(
         project_name=args.project_name,

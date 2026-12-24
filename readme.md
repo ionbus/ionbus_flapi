@@ -739,19 +739,40 @@ python app.py config/local.yaml
 ```
 
 Open [the local example directory](http://127.0.0.1:5080/Example_Flapi/).
-The installer downloads the app, seven endpoint groups, sample data,
-styles and icons from a single commit of the
-[example repository](https://github.com/ionbus/example_flapi_server).
-It uses the installed framework and downloads the browser libraries
-from npm. No Git checkout, Node.js or npm command is required.
-Setup reads the tested versions from `static/flapi-assets/versions.json`. The server binds to localhost and runs only when started.
+Every installation includes the [example sources](examples/README.md) and
+sample data. Locate them without starting a server with
 
-- Use `--ref` with a trusted tag or commit to reproduce a specific revision.
-  The default is `main`.
-- Use `--source /path/to/example_flapi_server` instead of GitHub to test
-  a trusted checkout. This still downloads browser libraries. The server
-  runs Python code and reads pickled data from the selected source.
-- Use `--port 8080` or `--prefix Demo` to customize the local URL.
+```bash
+python -c "from ionbus_flapi import examples; print(examples.__path__[0])"
+```
+
+The `--example` command copies the bundled app, seven endpoint groups and
+sample data into a new directory. It creates local styles and icons and
+downloads browser libraries from npm using `examples/asset_versions.json`.
+You can edit the copy independently. Git and Node.js are unnecessary.
+The example revision follows the installed package version. Use `--port 8080`
+or `--prefix Demo` to customize the local URL.
+
+### Link examples for development
+
+To work directly on the package's examples, run this from the directory
+containing your `ionbus_flapi` source checkout or use an editable install.
+
+```bash
+python -m ionbus_flapi.setup_project dev_demo --example --link
+```
+
+The launcher, config and static assets belong to the new project.
+**Edits to the linked endpoint groups and sampleData change the package.**
+With a regular installation those changes can disappear on upgrade. Use
+plain `--example` for an independent copy.
+
+To link just the groups and data into an existing directory, run
+`python -m ionbus_flapi.link_examples dev_demo`. The directory defaults
+to the current working directory. This command reuses correct links,
+refuses to overwrite local files and does not download browser libraries.
+Windows tries native symlinks first and falls back to directory junctions.
+macOS and Linux use symlinks.
 
 ### Create a starter project
 
@@ -816,7 +837,7 @@ asset_versions:
 
 Deploy the version folders you need with your static files. Setup records
 the newest installed versions in `static/flapi-assets/versions.json` for
-the example installer. Editing this file does not change startup selection.
+reference. Editing this file does not change startup selection.
 For custom pages, `prepare_asset_url("jquery-ui", "jquery-ui.min.js")`
 returns the versioned URL with the application's proxy prefix.
 

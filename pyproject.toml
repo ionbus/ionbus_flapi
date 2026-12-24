@@ -105,7 +105,11 @@ conda_channels = ["conda-forge", "ionbus"]
 anaconda_user = "ionbus"
 include_readmes = true
 exclude_directories = ["tests", "graphify-out", "conda-recipe"]
-include_files = ["*.md", "dev/*.md", "py.typed"]
+include_files = [
+    "*.md", "dev/*.md", "py.typed",
+    "examples/README.md", "examples/local.yaml", "examples/asset_versions.json",
+    "examples/sampleData/*",
+]
 
 [tool.ionbus-build.conda]
 check_version = true

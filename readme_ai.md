@@ -587,6 +587,14 @@ project/
     └── endpoints.py         # Must have initialize(), MODULE_NAME
 ```
 
+## Bundled example code
+
+Every installation includes [examples/README.md](examples/README.md).
+Find the directory with `python -c "from ionbus_flapi import examples; print(examples.__path__[0])"`.
+Read `examples/app.py` for registration and each group's `endpoints.py`
+for working patterns. Start with `Forms` for dependent suggestions and
+`Grids` for frozen panes. Copy relevant patterns into the user's project.
+
 ## Local browser assets
 
 For the complete example server, install `ionbus-flapi[example]` and run
@@ -594,6 +602,7 @@ For the complete example server, install `ionbus-flapi[example]` and run
 `python app.py config/local.yaml` inside `my_demo`. This includes the
 seven example groups, sample data and locally hosted browser libraries.
 
+- For framework development, `--example --link` links endpoint groups and sample data directly to the package. Edits affect the package. Use `--example` alone for independent projects.
 - New project — `python -m ionbus_flapi.setup_project my_app --local-assets`
 - Existing project — run `python -m ionbus_flapi.setup_assets` in the project root and restart the server.
 

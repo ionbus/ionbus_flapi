@@ -1,6 +1,5 @@
 """Exercise the example installer without network access or executing downloads."""
 
-import io
 import json
 import sys
 
@@ -11,34 +10,18 @@ from ionbus_flapi import example_project as example
 from ionbus_flapi.setup_project import main
 
 
-def test_public_example(tmp_path, monkeypatch):
+def test_bundled_example(tmp_path, monkeypatch):
     project = tmp_path / "demo"
-    sha = "a" * 40
-    root = f"https://raw.githubusercontent.com/{example.REPOSITORY}/{sha}/"
-    versions = dict.fromkeys(example.PACKAGES, "1.2.3")
-    paths = []
-
-    def fetch(url, timeout):
-        if (
-            url
-            == f"https://api.github.com/repos/{example.REPOSITORY}/commits/main"
-        ):
-            return io.BytesIO(json.dumps({"sha": sha}).encode())
-        assert url.startswith(root)
-        path = url.removeprefix(root)
-        paths.append(path)
-        if path == "static/flapi-assets/versions.json":
-            return io.BytesIO(json.dumps(versions).encode())
-        if path == "config/macos_fastapi.yaml":
-            return io.BytesIO(b"host: 0.0.0.0\nshutdown_code: '5050'\n")
-        return io.BytesIO(path.encode())
+    versions = json.loads(
+        (example.EXAMPLES / "asset_versions.json").read_bytes()
+    )
 
     def install(folder, *, announce, **selected):
         assert not project.exists()
         assert selected == versions
+        (folder / "static").mkdir()
         (folder / "static/installed").touch()
 
-    monkeypatch.setattr(example, "urlopen", fetch)
     monkeypatch.setattr(example, "setup_assets", install)
     monkeypatch.setattr(
         sys,
@@ -55,10 +38,19 @@ def test_public_example(tmp_path, monkeypatch):
     )
     main()
     assert (project / "static/installed").exists()
-    assert (
-        project / "sampleData/l2Frames.pkl.gz"
-    ).read_bytes() == b"sampleData/l2Frames.pkl.gz"
-    assert (project / "app.py").is_file()
+    for name in (
+        "app.py",
+        "Forms/endpoints.py",
+        "sampleData/l2Frames.pkl.gz",
+        "sampleData/equity.pkl.gz",
+        "sampleData/to_color_data.pkl.gz",
+        "sampleData/example_positions.parquet",
+        "sampleData/treegrid_data.csv",
+    ):
+        original = example.EXAMPLES / name
+        assert (project / name).read_bytes() == original.read_bytes()
+        assert not (project / name).samefile(original)
+    assert not list(project.rglob("__pycache__"))
     assert {p.parent.name for p in project.glob("*/endpoints.py")} == {
         "Forms",
         "Grids",
@@ -68,11 +60,11 @@ def test_public_example(tmp_path, monkeypatch):
         "APIs",
         "Dash",
     }
-    assert not any(
-        p.startswith("ionbus_flapi/") or p.endswith(".js") for p in paths
-    )
     config = yaml.safe_load((project / "config/local.yaml").read_text())
-    assert config == {
+    assert {
+        k: config[k]
+        for k in ("app_type", "port", "proxy_prefix", "host", "use_proxy")
+    } == {
         "app_type": "fastapi",
         "port": 8123,
         "proxy_prefix": "Demo",
@@ -80,9 +72,10 @@ def test_public_example(tmp_path, monkeypatch):
         "use_proxy": False,
     }
 
+    assert "shutdown_code" not in config
 
-def test_existing_destination_is_untouched(tmp_path, monkeypatch):
-    monkeypatch.setattr(example, "urlopen", lambda *a, **kw: pytest.fail())
+
+def test_existing_destination_is_untouched(tmp_path):
     original = tmp_path / "app.py"
     original.write_text("original")
     with pytest.raises(FileExistsError):
@@ -91,33 +84,10 @@ def test_existing_destination_is_untouched(tmp_path, monkeypatch):
 
 
 def test_partial_download_is_cleaned_up(tmp_path, monkeypatch):
-    def fetch(url, timeout):
-        if url.endswith("/app.py"):
-            return io.BytesIO(b"partial")
+    def fail(*args, **kwargs):
         raise OSError("download failed")
 
-    monkeypatch.setattr(example, "urlopen", fetch)
-    with pytest.raises(OSError, match="APIs/endpoints.py"):
-        example.create_example(tmp_path / "demo", ref="b" * 40)
+    monkeypatch.setattr(example, "setup_assets", fail)
+    with pytest.raises(OSError, match="download failed"):
+        example.create_example(tmp_path / "demo")
     assert not list(tmp_path.iterdir())
-
-
-def test_local_checkout(tmp_path, monkeypatch):
-    source = tmp_path / "checkout"
-    for path in (*example.EXAMPLE_FILES, "config/macos_fastapi.yaml"):
-        file = source / path
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text("{}")
-    manifest = source / "static/flapi-assets/versions.json"
-    manifest.parent.mkdir()
-    versions = dict.fromkeys(example.PACKAGES, "2.0.0")
-    manifest.write_text(json.dumps(versions))
-    project = tmp_path / "example"
-
-    def install(folder, *, announce, **selected):
-        assert selected == versions
-
-    monkeypatch.setattr(example, "setup_assets", install)
-    monkeypatch.setattr(example, "urlopen", lambda *a, **kw: pytest.fail())
-    example.create_example(project, source=source)
-    assert (project / "config/local.yaml").exists()

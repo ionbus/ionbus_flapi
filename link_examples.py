@@ -1,0 +1,78 @@
+"""Link the bundled example directories into an existing development server."""
+
+import argparse
+import os
+import subprocess
+from pathlib import Path
+
+EXAMPLES = Path(__file__).resolve().with_name("examples")
+WINDOWS = os.name == "nt"
+
+
+def _link(target: Path, link: Path) -> None:
+    # Checkout links can move with the repository. External links must
+    # survive the installer renaming its temporary project directory.
+    source = (
+        target.relative_to(link.parent)
+        if target.is_relative_to(link.parent)
+        else target
+    )
+    try:
+        link.symlink_to(source, target_is_directory=True)
+    except OSError as exc:
+        if not WINDOWS:
+            raise
+        # Pass paths as quoted environment variables so spaces and shell
+        # metacharacters in installation paths are treated as data.
+        result = subprocess.run(
+            'cmd.exe /d /v:off /c mklink /J "%FLAPI_LINK%" "%FLAPI_TARGET%"',
+            env={
+                **os.environ,
+                "FLAPI_LINK": str(link),
+                "FLAPI_TARGET": str(target),
+            },
+            check=False,
+        )
+        if result.returncode:
+            raise OSError(
+                f"Could not create junction {link} to {target}"
+            ) from exc
+
+
+def ensure_links(root: Path) -> None:
+    """Check every destination before creating any missing links."""
+    root = root.resolve(strict=True)
+    endpoints = sorted(EXAMPLES.glob("*/endpoints.py"))
+    if not endpoints:
+        raise FileNotFoundError(f"No example endpoints under {EXAMPLES}")
+    targets = [endpoint.parent for endpoint in endpoints]
+    targets.append(EXAMPLES / "sampleData")
+    missing = []
+    for target in targets:
+        link = root / target.name
+        if not target.is_dir():
+            raise FileNotFoundError(f"Missing {target}")
+        if link.exists() and link.samefile(target):
+            continue
+        if os.path.lexists(link):
+            raise FileExistsError(
+                f"Move {link} aside before linking it to {target}"
+            )
+        missing.append((target, link))
+    for target, link in missing:
+        _link(target, link)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", nargs="?", type=Path, default=Path.cwd())
+    args = parser.parse_args()
+    try:
+        ensure_links(args.directory)
+    except OSError as exc:
+        parser.exit(1, f"Could not link examples: {exc}\n")
+    print(f"Linked example groups and sampleData to {EXAMPLES}")
+
+
+if __name__ == "__main__":
+    main()

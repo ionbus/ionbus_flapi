@@ -115,7 +115,7 @@ def setup_assets(
                         dest.parent.mkdir(parents=True, exist_ok=True)
                         item.rename(dest)
 
-        # The example downloader reads this snapshot. Startup scans disk.
+        # Record a snapshot for reproducing tested asset versions. Startup scans disk.
         manifest = stage / "versions.json"
         manifest.write_text(
             json.dumps(latest_versions(vendor), indent=2) + "\n",

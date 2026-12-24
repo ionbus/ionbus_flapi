@@ -39,3 +39,7 @@ uv.lock
 .pytest_cache/
 .ruff_cache/
 .DS_Store
+
+!/examples/sampleData/*
+!/examples/*.yaml
+!/examples/*.json
