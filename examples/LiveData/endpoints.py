@@ -44,6 +44,7 @@ from ionbus_flapi import (
 )
 from ionbus_utils.logging_utils import logger
 
+from . import reports, startup
 from .dashboard import Dashboard
 from .verified_pnl import VerifiedPnL
 
@@ -94,6 +95,7 @@ def _cleanup() -> None:
 def _data_generation_thread(pnl: VerifiedPnL, dashboard: Dashboard) -> None:
     """Background thread that generates live price updates."""
     bar: list[float] = []
+    tree_tick = 0
     while not is_shutting_down():
         channels = _esm.get_subscribed_tickers() if _esm else []
         if _esm is None or not channels:
@@ -149,6 +151,16 @@ def _data_generation_thread(pnl: VerifiedPnL, dashboard: Dashboard) -> None:
                 bar.clear()
         else:
             bar.clear()
+        if "transfers" in channels:
+            if tree_tick % 8 == 0:
+                _esm.broadcast_event("transfers", {
+                    "MessageType": "tree_grid",
+                    "GridName": "Transfers",
+                    "UpdateId": "id",
+                    "Snapshot": True,
+                    "Rows": transfer_rows(_stock_prices, tree_tick // 8),
+                })
+            tree_tick += 1
         if "positions" in channels:
             _esm.broadcast_event("positions", _tree_update(_stock_prices))
 
@@ -160,6 +172,8 @@ def initialize() -> None:
     global _esm, _data_thread, _l2_esm, _l2_data_thread, _l2_data  # noqa: PLW0603
 
     flapi_app = get_flapi()
+    startup.register()
+    reports.register()
 
     # ===================
     # Live Prices Setup
@@ -199,6 +213,12 @@ def initialize() -> None:
         "live_plots",
         live_plots_endpoint,
         ep_description="Stream prices into a line chart and candlesticks.",
+    )
+    register_endpoint(
+        MODULE_NAME,
+        "dynamic_tree",
+        dynamic_tree,
+        ep_description="Insert, move and remove a holding between accounts.",
     )
     register_endpoint(
         MODULE_NAME,
@@ -589,6 +609,48 @@ def live_tree_endpoint() -> FlapiPage:
                     "<code>README.md</code> for a fixed-price test.</p>"
                     "</details>"
                 )
+            ),
+        ],
+    )
+
+
+def transfer_rows(prices, step):
+    """Use a stable lot ID even when its account changes."""
+    destination = ("Growth", "Income", None)[step % 3]
+    rows = _positions(prices)
+    if destination:
+        value = round(prices["AAPL"] * 10, 2)
+        account = next(row for row in rows if row["id"] == destination)
+        account["Value"] = round(account["Value"] + value, 2)
+        rows.append({
+            "id": "Lot42",
+            "parent": destination,
+            "Holding": "Lot 42 • AAPL (10 shares)",
+            "Value": value,
+        })
+    return rows
+
+
+def dynamic_tree():
+    return FlapiPage(
+        title="Live account transfers",
+        stream=(_esm, "transfers"),
+        objects=[
+            HtmlComponent(
+                "<p>Expand both accounts. Every four seconds Lot 42 "
+                "moves from Growth to Income, leaves, then returns. "
+                "Select it to follow the move. Removal clears selection. "
+                "Pause for a full cycle and resume to replay the transfers.</p>"
+            ),
+            FrameComponent(
+                pd.DataFrame(transfer_rows(_stock_prices.copy(), 2)),
+                name="Transfers",
+                treegrid_key="id",
+                treegrid_parent="parent",
+                format_dict={
+                    "Holding": {"width": 300},
+                    "Value": {"width": 160, "cellsformat": "C2"},
+                },
             ),
         ],
     )

@@ -202,4 +202,6 @@ def test_full_report_registration(monkeypatch, available):
     monkeypatch.setattr(endpoints, "register_api_endpoint", register)
     endpoints.initialize()
     assert "Downloads" in registered
+    assert {"PagedOrders", "OrderPage", "OrdersCSV"} <= registered
+    assert ("OrdersExcel" in registered) is available
     assert ("FullReport" in registered) is available

@@ -41,6 +41,9 @@ def test_bundled_example(tmp_path, monkeypatch):
     assert "http://127.0.0.1:8123/Demo/LiveData/verified_pnl" in guide
     assert "http://127.0.0.1:8123/Demo/LiveData/live_tree" in guide
     assert "http://127.0.0.1:8123/Demo/LiveData/live_plots" in guide
+    for route in ("LiveData/opening", "LiveData/reports",
+                  "LiveData/dynamic_tree", "Grids/PagedOrders"):
+        assert f"http://127.0.0.1:8123/Demo/{route}" in guide
     assert (project / "static/base.css").exists()
     assert not (project / "static/flapi-assets").exists()
     for name in (
@@ -49,6 +52,9 @@ def test_bundled_example(tmp_path, monkeypatch):
         "Forms/account_report.py",
         "Grids/edit_positions.py",
         "Grids/downloads.py",
+        "Grids/paged.py",
+        "LiveData/startup.py",
+        "LiveData/reports.py",
         "LiveData/dashboard.py",
         "LiveData/verified_pnl.py",
         "sampleData/l2Frames.pkl.gz",

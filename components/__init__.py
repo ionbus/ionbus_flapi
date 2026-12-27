@@ -35,6 +35,7 @@ from ionbus_flapi.components.layout import (
     component_factory,
     pop_banner_js,
 )
+from ionbus_flapi.components.paged import PagedFrameComponent
 from ionbus_flapi.components.text import (
     MarkdownComponent,
     markdown_endpoint,
@@ -51,6 +52,7 @@ __all__ = [
     # dataframe
     "ClickHook",
     "FrameComponent",
+    "PagedFrameComponent",
     "SELECTION_MODES",
     "cleanup_frame_values_for_js",
     "get_javascript_aggregation",

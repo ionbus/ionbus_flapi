@@ -893,14 +893,15 @@ class FrameComponent(BaseComponent):
             {verification_js}
             {editor}
             {dropdown_fields}
-            var dataAdapter{self.name} = new $.jqx.dataAdapter({{
+            var source{self.name} = {{
                 localdata: window.data{self.name},
                 datafields: [
                     {data_field_string}
                 ],
                 {hierarchy}
                 datatype: 'json'{sortcolumn}
-            }});
+            }};
+            var dataAdapter{self.name} = new $.jqx.dataAdapter(source{self.name});
 
             // Render functions
 
@@ -918,6 +919,39 @@ class FrameComponent(BaseComponent):
                 source: dataAdapter{self.name},
             }});
         """
+        if self.is_treegrid:
+            grid_js += f"""
+            $("#grid{self.name}").data("flapiSnapshot", (rows, key) => {{
+                const tree = (...args) =>
+                    $("#grid{self.name}").jqxTreeGrid(...args);
+                const parent = "{self.treegrid_parent}";
+                if (key !== "{self.treegrid_key}" || !Array.isArray(rows)) {{
+                    throw Error("Invalid tree snapshot");
+                }}
+                const ids = new Set();
+                const expanded = [];
+                for (const row of rows) {{
+                    const id = row[key];
+                    const owner = row[parent];
+                    if (id == null || id === "" || ids.has(String(id)) ||
+                        (owner != null && owner !== "" &&
+                         !ids.has(String(owner)))) {{
+                        throw Error("Expected unique keys and parents first");
+                    }}
+                    ids.add(String(id));
+                    if (tree("getRow", id)?.expanded) expanded.push(id);
+                }}
+                const selected = tree("getSelection").map(row => row[key]);
+                tree("clearSelection");
+                window.data{self.name} = rows;
+                source{self.name}.localdata = rows;
+                tree({{source: new $.jqx.dataAdapter(source{self.name})}});
+                for (const id of expanded) tree("expandRow", id);
+                for (const id of selected) {{
+                    if (ids.has(String(id))) tree("selectRow", id);
+                }}
+            }});
+            """
         if editor:
             grid_js += f"edits{self.name}.bind();"
         if self.two_axis_scroll:

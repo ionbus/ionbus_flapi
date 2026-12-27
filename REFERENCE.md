@@ -402,6 +402,45 @@ grid.format_dict = {"Row": {"width": 110, "pinned": True}}
 The example server demonstrates this at `Grids/FreezePanes`. This works
 with the standard grid assets and with [locally hosted libraries](#host-the-browser-libraries-locally).
 
+### Server-side pagination
+
+Use [PagedFrameComponent](components/paged.py) for a read-only grid when
+only one page should reach the browser. The DataFrame defines the column
+names and types. Its rows are omitted from the HTML.
+
+```python
+from ionbus_flapi import PagedFrameComponent, prepare_route
+import pandas as pd
+
+grid = PagedFrameComponent(
+    pd.DataFrame({"OrderId": pd.Series(dtype="int64"),
+                  "Desk": pd.Series(dtype="str"),
+                  "Shares": pd.Series(dtype="int64")}),
+    name="Orders",
+    endpoint=prepare_route("Grids", "OrderPage"),
+    filters={"Desk": ["East", "West"]},
+    exports={"CSV": prepare_route("Grids", "OrdersCSV")},
+    page_size=25,
+)
+```
+
+Register a GET endpoint that accepts zero-based `offset`, `limit`, `sort`,
+`direction` (`asc` or `desc`) and each named filter. Blank means all.
+Return JSON like `{"total":1,"rows":[{"OrderId":1,"Desk":"East","Shares":27}]}`.
+Count all authorized matches and return only the requested slice. Validate
+parameters and add a unique tie-breaker. Changing a selection starts at
+offset zero. Late responses cannot overwrite a newer page.
+
+For large exports, configure `exports` to link directly to server routes.
+Each receives the filters and sort without the page bounds. Apply the same
+authorization there. Return `StreamDownloadResponse(chunks, filename, content_type)`
+where `chunks` yields bytes. Resolve request identity before iteration.
+The [paged orders example](examples/README.md#server-paged-orders) writes
+CSV incrementally and spools write-only Excel workbooks to temporary disk,
+repeating the header every 1,048,575 data rows. Budget disk space for the
+workbook and database sort. The existing browser downloads still build
+files in memory.
+
 ### Forms
 
 Create interactive forms:
@@ -602,6 +641,44 @@ def my_page() -> FlapiPage:
         ],
     )
 ```
+
+## Background reports
+
+Create one `JobStore` per application and register its shutdown handler.
+Use a stable authenticated owner on every request for private data.
+The [report example](examples/README.md#background-reports) uses isolated
+anonymous sessions for simulated data.
+
+```python
+from ionbus_flapi import JobStore, register_shutdown_callback
+
+store = JobStore(workers=2, capacity=100, ttl=600)
+register_shutdown_callback(store.shutdown)
+
+def run(progress):
+    progress(50, "Summarizing")
+    return b"report data"
+
+def submit(owner):
+    return store.submit(owner, run)
+
+def lookup(owner, job_id):
+    return store.get(owner, job_id)
+```
+
+Call `submit` from a protected POST. Capture validated parameters before
+leaving the request. Workers receive a callback taking an integer percent
+and message. Return a small result or a reference. Keep the result private
+until the download handler checks ownership. `get` returns a `Job` with
+`id`, `state`, `percent`, `message` and `result`, or `None` for missing,
+expired or inaccessible IDs. States are `queued`, `running`, `complete`
+and `failed`. Exceptions are logged on the server.
+
+Capacity includes retained results. A full store raises `RuntimeError`.
+The lifetime in seconds starts at completion or failure. Lookup and
+submission remove expired entries. Shutdown waits for submitted tasks.
+Jobs live in one process. Multi-worker hosting and recovery after restart
+require a shared job backend.
 
 ## Server Shutdown
 
@@ -866,12 +943,37 @@ per updated trace. `MaxWidth` controls the visible time window.
 | Type | Description |
 |------|-------------|
 | `GRID` | Update JQX Grid rows |
-| `TREE_GRID` | Update cells in existing tree rows by key |
+| `TREE_GRID` | Update cells by key or replace the tree with a snapshot |
 | `DIV` | Update div innerHTML |
 | `LINE_PLOT` | Extend Plotly line chart |
 | `OHLC_PLOT` | Extend Plotly OHLC chart |
 
 Combine types with `|`: `EventStreamTypes.GRID | EventStreamTypes.DIV`
+
+### Dynamic trees
+
+For ordinary `tree_grid` updates, missing keys are skipped. For structural
+changes send a complete snapshot including parent totals calculated from
+the same data. Given a tree named `Holdings` with `treegrid_key="id"` and
+`treegrid_parent="parent"`, a snapshot can look like this.
+
+```python
+message = {
+    "MessageType": "tree_grid", "GridName": "Holdings",
+    "UpdateId": "id", "Snapshot": True,
+    "Rows": [
+        {"id": "Income", "parent": "", "Holding": "Income", "Value": 100},
+        {"id": "Lot42", "parent": "Income", "Holding": "AAPL", "Value": 100},
+    ],
+}
+```
+
+List parents before children. Use unique stable keys. New keys insert
+rows, a changed parent moves a row, and omitted keys delete rows. An
+empty list clears the tree. Rebinding restores expansion and selection
+for surviving keys. A removed row stays unselected if it later returns.
+Use cell updates between structural changes to reduce traffic.
+Try [Live account transfers](examples/README.md#dynamic-tree).
 
 ## URL Utilities
 

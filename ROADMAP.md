@@ -13,9 +13,9 @@
 | ☑ | 4 | [Synchronized dashboard pause and replay](#4-live-dashboards) |
 | ☑ | 5 | [CSV and Excel downloads](#5-downloads) |
 | ☑ | 6 | [Saved grid settings](#6-grid-settings) |
-| ☐ | 7 | [Insert, move and delete rows in live trees](#7-dynamic-trees) |
-| ☐ | 8 | [Background jobs with progress tracking](#8-background-jobs) |
-| ☐ | 9 | [Server-side pagination](#9-server-side-pagination) |
+| ☑ | 7 | [Insert, move and delete rows in live trees](#7-dynamic-trees) |
+| ☑ | 8 | [Background jobs with progress tracking](#8-background-jobs) |
+| ☑ | 9 | [Server-side pagination](#9-server-side-pagination) |
 | ☐ | 10 | [Local Caddy setup for two users](#10-local-caddy-setup) |
 | ☐ | 11 | [Collaborative grid editing](#11-collaborative-editing) |
 | ☐ | 12 | [Caddy and Nginx deployment support](#12-deployment) |
@@ -64,15 +64,16 @@ in the browser for each named grid. [Preferences (F2)](ROADMAP_DESIGN.md#grid-se
 
 ### 7. Dynamic trees
 
-Support structural changes alongside existing cell updates. Recalculate
-parent totals and preserve selection and expansion for surviving rows.
+[Move a holding](examples/README.md#dynamic-tree) between accounts.
+Snapshots include recalculated totals and preserve surviving selections
+and expanded branches. Removing a selection clears it.
 [Tree behavior (F5)](ROADMAP_DESIGN.md#dynamic-trees)
 
 ### 8. Background jobs
 
-Start with a slow startup load and reuse its local cache on restart.
-Then let users submit a report and follow the same job ID across pages
-and reloads. Use isolated anonymous sessions to check job ownership.
+[Cache opening prices](examples/README.md#opening-prices) across restarts.
+[Submit a report](examples/README.md#background-reports) and track the
+same job across tabs and reloads within a browser session.
 [Background examples (E6, F3, E7)](ROADMAP_DESIGN.md#background-work)
 
 Automatic five-minute refreshes and daily rollover are deferred until
@@ -80,7 +81,7 @@ Automatic five-minute refreshes and daily rollover are deferred until
 
 ### 9. Server-side pagination
 
-Fetch one page at a time while filtering and sorting the full dataset
+[Fetch one page at a time](examples/README.md#server-paged-orders) while filtering and sorting the full dataset
 on the server. Generate large exports from the same authorized query
 without loading all rows into the browser. [Paging behavior (F4)](ROADMAP_DESIGN.md#server-side-pagination)
 

@@ -1,5 +1,7 @@
 # Ionbus Flapi
 
+<a href="https://ionbus.info/ionbus_flapi.html"><img src="https://ionbus.info/ionbus_flapi.png" alt="Ionbus Flapi logo" width="210" align="right"></a>
+
 Build web pages and JSON APIs in Python. Turn pandas DataFrames into
 interactive grids, add forms and charts, or stream live updates.
 

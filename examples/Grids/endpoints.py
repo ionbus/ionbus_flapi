@@ -41,6 +41,7 @@ from ionbus_utils.logging_utils import logger
 from ionbus_utils.pandas_utils import rolled_up_frame
 from ionbus_utils.regex_utils import COMMA_SEMI_RE
 
+from . import paged
 from .downloads import downloads, full_report, orders
 from .edit_positions import edit_positions, save_positions
 
@@ -102,6 +103,29 @@ def initialize() -> None:
     )
     data["positions"] = positions
     InMemoryCache.put_many(data, MODULE_NAME)
+
+    register_endpoint(
+        "Grids",
+        "PagedOrders",
+        paged.paged_orders,
+        ep_description="Page, sort and export 100,000 orders on the server.",
+    )
+    register_api_endpoint("Grids", "OrderPage", paged.data, register_api_docs=False)
+    register_endpoint(
+        "Grids",
+        "OrdersCSV",
+        paged.export,
+        show_in_dir=False,
+        show_in_dropdown=False,
+    )
+    if find_spec("openpyxl"):
+        register_endpoint(
+            "Grids",
+            "OrdersExcel",
+            lambda: paged.export(True),
+            show_in_dir=False,
+            show_in_dropdown=False,
+        )
 
     register_endpoint(
         MODULE_NAME,

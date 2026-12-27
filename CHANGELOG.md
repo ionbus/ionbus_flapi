@@ -4,6 +4,17 @@
 
 ### Added
 
+- Live trees accept complete snapshots for inserts, moves and removals.
+  See `LiveData/dynamic_tree`.
+- `JobStore` tracks progress and results by owner. Try `LiveData/reports`
+  and the separate startup cache in `LiveData/opening`.
+- `PagedFrameComponent` and `StreamDownloadResponse` support server-side
+  paging and large exports. Try `Grids/PagedOrders`.
+
+## 1.1.0.0 — 2026-12-27
+
+### Added
+
 - `python -m ionbus_flapi.setup_project my_app --empty` creates a local
   FastAPI server with `config/local.yaml` and one Hello page. The
   [quick start](readme.md#quick-start) covers both project choices.

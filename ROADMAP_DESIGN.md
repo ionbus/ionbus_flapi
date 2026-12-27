@@ -293,7 +293,9 @@ Authenticated per-user storage remains future work.
 
 **F5 · Medium to large.** Add, remove or move positions by key. Recompute
 affected totals and preserve selection and expansion for surviving rows.
-Define what happens when the selected row disappears.
+[Complete snapshots](REFERENCE.md#dynamic-trees) clear selection for
+deleted rows and restore surviving selections and expanded branches by key.
+Publishers supply the totals. Cell-only updates keep the original behavior.
 
 ## Background work
 
@@ -345,7 +347,15 @@ sorting on the server. Show total matches and ignore stale responses
 after rapid changes. For F1 and F4, agree on one definition of “all matching rows” so exports
 and page totals agree.
 
-**Step 9 follow-up from the steps 3–6 review.** Move very large exports
+**Step 9 verification.** [Server-paged orders](examples/README.md#server-paged-orders)
+uses a shared query. Compared 25,000 matching CSV and Excel rows on FastAPI,
+Flask and Robyn. A separate CSV generator check consumed 20,000 sequential
+rows with a 32 KiB field each, producing 655,588,911 bytes in order. Peak
+Python allocations tracked by tracemalloc during that check were under
+1 MiB. This measures the generator, excluding HTTP and database overhead.
+[Tests](tests/test_paged.py) force a small sheet limit to exercise rollover.
+
+**Original follow-up from the steps 3–6 review.** Move very large exports
 to a server-side path with bounded memory. Reuse the authorized, filtered
 and sorted query across pages. Test beyond typical browser string limits,
 include all matching rows exactly once and respect Excel sheet limits.

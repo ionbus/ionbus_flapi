@@ -38,6 +38,10 @@ after starting the server. The paths below are relative to its URL prefix.
 | Stream prices into a flat table | `LiveData/live_prices` | [live_prices_endpoint](LiveData/endpoints.py) |
 | Replay a level 2 order book | `LiveData/l2_book` | [l2_book_endpoint](LiveData/endpoints.py) |
 | Append prices and candles | `LiveData/live_plots` | [live_plots_endpoint and _plot_updates](LiveData/endpoints.py) |
+| [Move a holding between accounts](#dynamic-tree) | `LiveData/dynamic_tree` | [transfer_rows](LiveData/endpoints.py) |
+| [Cache startup data](#opening-prices) | `LiveData/opening` | [startup.py](LiveData/startup.py) |
+| [Track a submitted report](#background-reports) | `LiveData/reports` | [reports.py](LiveData/reports.py) |
+| [Page and export orders](#server-paged-orders) | `Grids/PagedOrders` | [paged.py](Grids/paged.py) |
 | Update a tree in place | `LiveData/live_tree` | [live_tree_endpoint and _tree_update](LiveData/endpoints.py) |
 
 ## Saved grid settings
@@ -347,7 +351,7 @@ show 50 shares and Income should still show 15. At the fixed prices above,
 Growth now totals 1,400 and Income still totals 865.
 
 Keep each row ID unique. AAPL alone would match two rows. Unknown IDs are
-ignored, and adding, removing or moving branches requires rebuilding the tree.
+ignored in cell updates. For structural changes see [Dynamic tree](#dynamic-tree).
 
 ## Verified P&L
 
@@ -370,3 +374,105 @@ In [verified_pnl.py](LiveData/verified_pnl.py), `page()` renders the initial
 snapshot under the same lock that `publish()` uses to advance the revision.
 Try changing `FrameVerification` to `FrameVerification(every_updates=1)`
 in your demo copy and restart. Every AAPL tick now checks all three rows.
+
+## Dynamic tree
+
+Open [Live account transfers](http://127.0.0.1:5080/Example_Flapi/LiveData/dynamic_tree)
+and expand both accounts. Select Lot 42 under Growth. Four seconds later
+it moves to Income with the selection intact. On the next tick it leaves
+the tree, clearing the selection. The following tick brings it back
+unselected. Pause for twelve seconds and resume to replay a full cycle.
+
+In [LiveData/endpoints.py](LiveData/endpoints.py), `dynamic_tree` subscribes
+to `transfers`. The publisher sets `Snapshot=True` on a `tree_grid` message
+with `GridName="Transfers"` and `UpdateId="id"`. Each snapshot contains
+the entire tree, including totals. The account changes in `parent` while
+the lot ID stays the same. For a reproducible check, run this in the demo.
+
+```python
+from LiveData.endpoints import transfer_rows, _stock_prices
+
+prices = dict.fromkeys(_stock_prices, 10.0)
+for step in range(3):
+    rows = transfer_rows(prices, step)
+    print([r["Value"] for r in rows if not r["parent"]])
+# Growth and Income totals: [1350, 850], [1250, 950], [1250, 850]
+```
+
+Change the sequence in `transfer_rows` to reverse the transfer. Use the
+[original tree](#live-tree-grid) for frequent price-only messages.
+
+## Opening prices
+
+[Opening prices](http://127.0.0.1:5080/Example_Flapi/LiveData/opening)
+loads in a worker when the server starts. To see a cold start, set
+`example_cache_dir` in your server YAML to a fresh private directory
+outside the static files. Restart and open the page immediately.
+While it loads, try another page. After five seconds the prices appear.
+
+Restart again. **Warm cache** should show the original load time.
+[LiveData/startup.py](LiveData/startup.py) checks the business date,
+columns and expected symbols before reuse. The default file is
+`~/.ionbus-flapi/example/opening.pkl.gz`. Only use a directory controlled
+by the application. Pickle files can execute code when loaded.
+
+To simulate a new business day without waiting, run this from the demo.
+
+```python
+from datetime import date
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from LiveData.startup import load
+
+with TemporaryDirectory() as folder:
+    for day in (9, 11, 12):
+        print(load(Path(folder), date(2026, 1, day))[1])
+# Fresh load, Warm cache, Fresh load
+```
+
+The example uses local weekdays, with Friday's prices on weekends.
+It checks the date at startup. Holidays and scheduled refreshes are outside
+this demo.
+
+## Background reports
+
+1. Open [Background report](http://127.0.0.1:5080/Example_Flapi/LiveData/reports)
+   and click **Run report**. Bookmark the progress URL.
+2. Choose **Open details**. Both tabs track the same job ID. Close the
+   original tab, wait ten seconds, reopen the bookmark and download the
+   CSV through **View result**. It contains ten batches.
+3. Paste the bookmark into a separate private browser session. It should
+   show an unavailable report. Try **Simulate a failure** on a new report.
+   A failed report has no download.
+
+[LiveData/reports.py](LiveData/reports.py) submits work only from a POST.
+The progress and details pages poll `report_status` and recover after a
+connection loss. Each lookup uses a random browser cookie and the job ID.
+Tabs in the same browser profile share that cookie. For private production
+data use a trusted authenticated owner. The sample uses one server process.
+Restarting it loses jobs. To try expiry quickly, change `JobStore()` to
+`JobStore(ttl=15)` and revisit the bookmark 15 seconds after completion.
+
+## Server-paged orders
+
+Open [Server-paged orders](http://127.0.0.1:5080/Example_Flapi/Grids/PagedOrders).
+Choose **West**, sort **Shares** descending and click **Next**.
+The grid shows rows 26–50 of 25,000. CSV and Excel include all 25,000
+matches in the same order. Excel requires openpyxl.
+
+[Grids/endpoints.py](Grids/endpoints.py) registers the routes.
+[Grids/paged.py](Grids/paged.py) generates a fixed SQLite dataset.
+Try the [page API](http://127.0.0.1:5080/Example_Flapi/Grids/OrderPage?Desk=West&sort=Shares&direction=desc&offset=25&limit=25)
+or call it directly from the demo directory.
+
+```python
+from Grids.paged import page
+
+result = page(dict(Desk="West", sort="Shares", direction="desc", limit=25))
+print(result["total"], len(result["rows"]))  # 25000 25
+```
+
+Change `page_size` on `PagedFrameComponent` to 50. The endpoint accepts
+1–200 rows per request. Sorting ties use OrderId. Apply access rules in
+`query` before counting, paging or exporting. For data that changes while
+browsing, pin a dataset revision for consistent page boundaries.

@@ -113,3 +113,19 @@ def test_dashboard_uses_one_snapshot_per_tick():
             assert total[field] == round(
                 rows["Technology"][field] + rows["Consumer"][field], 2
             )
+
+
+def test_transfers_keep_lot_identity_and_update_both_totals():
+    prices = dict.fromkeys(live._stock_prices, 10.0)
+    for step, account in enumerate(["Growth", "Income", None, "Growth"]):
+        rows = live.transfer_rows(prices, step)
+        by_id = {row["id"]: row for row in rows}
+        assert len(rows) == len(by_id)
+        if account:
+            assert by_id["Lot42"]["parent"] == account
+        else:
+            assert "Lot42" not in by_id
+        for name in live._HOLDINGS:
+            assert by_id[name]["Value"] == sum(
+                row["Value"] for row in rows if row["parent"] == name
+            )

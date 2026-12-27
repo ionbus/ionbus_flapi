@@ -90,6 +90,10 @@ _UPDATE_FUNCTIONS = {
 """,
     EventStreamTypes.TREE_GRID: """        function update_tree_grid(msg) {
             const tree = $("#grid" + msg.GridName);
+            if (msg.Snapshot === true) {
+                tree.data("flapiSnapshot")(msg.Rows, msg.UpdateId);
+                return;
+            }
             for (const row of msg.Rows) {
                 const key = row[msg.UpdateId];
                 if (key == null || !tree.jqxTreeGrid("getRow", key)) continue;

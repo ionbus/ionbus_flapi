@@ -1,0 +1,110 @@
+"""Background report ownership, lifecycle and cache recovery."""
+
+from __future__ import annotations
+
+from datetime import date
+from threading import Event
+from types import SimpleNamespace
+
+import pytest
+
+from ionbus_flapi import JobStore, jobs
+from ionbus_flapi.examples.LiveData import reports, startup
+
+
+def test_job_progress_bounds_and_expiry(monkeypatch):
+    started, finish = Event(), Event()
+
+    def work(update):
+        update(20, "First pass")
+        started.set()
+        assert finish.wait(5)
+        return b"done"
+
+    now = 0
+    monkeypatch.setattr(jobs, "time", SimpleNamespace(monotonic=lambda: now))
+    store = JobStore(capacity=1, ttl=2)
+    with pytest.raises(ValueError):
+        store.submit("", work)
+    key = store.submit("Bob", work)
+    try:
+        assert started.wait(3)
+        now = 5
+        assert store.get("George", key) is None
+        assert store.get("Bob", key).percent == 20
+        with pytest.raises(RuntimeError):
+            store.submit("Bob", work)
+    finally:
+        finish.set()
+        store.shutdown()
+    assert store.get("Bob", key).result == b"done"
+    now += 2
+    assert store.get("Bob", key) is None
+
+
+def test_report_access_and_failure(monkeypatch):
+    handlers = {}
+    store = JobStore()
+    request = SimpleNamespace(
+        args={}, cookies={reports.COOKIE: "Bob"}, json={}, method="POST"
+    )
+
+    def register(group, name, func, **kwargs):
+        handlers[name] = func
+
+    monkeypatch.setattr(reports, "JobStore", lambda: store)
+    monkeypatch.setattr(reports, "get_request_context", lambda: request)
+    monkeypatch.setattr(reports, "register_api_endpoint", register)
+    monkeypatch.setattr(reports, "register_endpoint", register)
+    monkeypatch.setattr(
+        reports, "register_shutdown_callback", lambda cb: None
+    )
+    monkeypatch.setattr(
+        reports, "time", SimpleNamespace(sleep=lambda _: None)
+    )
+    monkeypatch.setattr(reports, "url", lambda n: "/demo/" + n)
+    reports.register()
+    submit = handlers["submit_report"].__wrapped__
+    key = submit()["id"]
+    request.json = {"fail": True}
+    failed = submit()["id"]
+    store.shutdown()
+    request.args = {"id": failed}
+    assert handlers["report_status"]()["state"] == "failed"
+    assert "unavailable" in handlers["report_csv"]()
+    request.args = {"id": key}
+    for route in ("progress", "details", "result"):
+        assert key in handlers[route]().objects[0].html
+    assert handlers["report_csv"]().content.endswith(b"10,1000\r\n")
+    for cookies in [{}, {reports.COOKIE: "George"}]:
+        request.cookies = cookies
+        assert handlers["report_status"]()["state"] == "unavailable"
+        for route in ("progress", "details", "result", "report_csv"):
+            assert "unavailable" in handlers[route]()
+
+
+def test_dated_cache(tmp_path, monkeypatch):
+    waits = []
+    monkeypatch.setattr(startup, "time", SimpleNamespace(sleep=waits.append))
+    fri = date(2026, 1, 9)
+    mon = date(2026, 1, 12)
+    frame, source = startup.load(tmp_path, fri)
+    assert source == "Fresh load"
+    for day in (fri, date(2026, 1, 11)):
+        warm, source = startup.load(tmp_path, day)
+        assert warm.equals(frame) and source == "Warm cache"
+    assert len(waits) == 1
+    assert startup.load(tmp_path, mon)[0].attrs["date"] == mon
+    path = tmp_path / "opening.pkl.gz"
+    path.write_bytes(b"partial")
+    assert startup.load(tmp_path, mon)[1] == "Fresh load"
+    previous = path.read_bytes()
+
+    def fail(*args, **kwargs):
+        raise OSError("Full disk")
+
+    monkeypatch.setattr(startup.pd.DataFrame, "to_pickle", fail)
+    with pytest.raises(OSError):
+        startup.load(tmp_path, date(2026, 1, 13))
+    assert path.read_bytes() == previous
+    assert list(tmp_path.iterdir()) == [path]

@@ -7,7 +7,7 @@ import subprocess
 import pandas as pd
 import pytest
 
-from ionbus_flapi import frame_checksum, frame_records
+from ionbus_flapi import FrameComponent, frame_checksum, frame_records
 from ionbus_flapi.event_stream import EventStreamManager, EventStreamTypes
 
 pytestmark = pytest.mark.skipif(
@@ -611,4 +611,60 @@ window.MessageChannel = class {
     }
 };
 """,
+    )
+
+
+def test_tree_snapshot_replay_and_selection():
+    grid = FrameComponent(
+        pd.DataFrame([{"id": "A", "parent": "", "value": 1}]),
+        name="Lots",
+        treegrid_key="id",
+        treegrid_parent="parent",
+    )
+    setup = """
+let rows = [], selected = [], moved = [];
+const handlers = {};
+const tree = {
+    on() {},
+    data(key, fn) { if (fn) handlers[key] = fn; return handlers[key]; },
+    jqxTreeGrid(op, id) {
+        if (op.source) {
+            rows = op.source.localdata.map(row=>({...row}));
+            moved.push(rows.find(r=>r.id==="lot")?.parent);
+        }
+        if (op==="getRow") return rows.find(r=>r.id===id);
+        if (op==="getSelection") return selected;
+        if (op==="clearSelection") selected=[];
+        if (op==="expandRow") this.jqxTreeGrid("getRow",id).expanded=true;
+        if (op==="selectRow") selected.push(this.jqxTreeGrid("getRow",id));
+    }
+};
+$ = () => tree;
+$.jqx = {dataAdapter:function(source){return source;}};
+"""
+    run_client(
+        """
+const snapshot = parent => send({MessageType:"tree_grid",Snapshot:true,
+    GridName:"Lots",UpdateId:"id",Rows:[
+        {id:"A",parent:""},{id:"B",parent:""},
+        ...(parent ? [{id:"lot",parent}] : [])
+    ]});
+snapshot("A");
+tree.jqxTreeGrid("expandRow","A");
+tree.jqxTreeGrid("selectRow","lot");
+toggleStream();
+snapshot("B");
+assert.equal(selected[0].parent,"A");
+toggleStream();flush();
+assert.equal(selected[0].parent,"B");
+snapshot(null);
+snapshot("A");
+assert.deepEqual(selected,[]);
+assert.deepEqual(moved,[undefined,"A","B",undefined,"A"]);
+assert.equal(rows[0].expanded,true);
+assert.throws(()=>handlers.flapiSnapshot([{id:"a",parent:"x"}],"id"));
+assert.throws(()=>handlers.flapiSnapshot([{id:"a"},{id:"a"}],"id"));
+assert.equal(rows.length,3);
+""",
+        setup=setup + grid.get_document_ready_js(),
     )

@@ -133,17 +133,53 @@ class DownloadResponse(_BytesResponse):
         filename: str,
         content_type: str = "application/octet-stream",
     ):
-        if not filename or any(c in filename for c in "/\\\r\n\0"):
-            raise ValueError("Expected a filename without a path")
         self.content = content
-        self.headers = {
-            "Content-Type": content_type,
-            "Content-Disposition": (
-                "attachment; filename*=UTF-8''" + quote(filename, safe="")
-            ),
-            "Cache-Control": "private, no-store",
-            "X-Content-Type-Options": "nosniff",
-        }
+        self.headers = _attachment_headers(filename, content_type)
+
+
+def _attachment_headers(filename: str, content_type: str) -> dict[str, str]:
+    if not filename or any(c in filename for c in "/\\\r\n\0"):
+        raise ValueError("Expected a filename without a path")
+    return {
+        "Content-Type": content_type,
+        "Content-Disposition": (
+            "attachment; filename*=UTF-8''" + quote(filename, safe="")
+        ),
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+    }
+
+
+class StreamDownloadResponse(BaseEndpointResponse):
+    """Send a single-use iterator of binary chunks as a private attachment."""
+
+    def __init__(
+        self,
+        chunks: Iterable[bytes],
+        filename: str,
+        content_type: str = "application/octet-stream",
+    ):
+        self.headers = _attachment_headers(filename, content_type)
+        self.chunks = chunks
+
+    def get_flask(self):
+        from flask import Response
+
+        return Response(self.chunks, headers=self.headers)
+
+    def get_fastapi(self):
+        from fastapi.responses import StreamingResponse
+
+        return StreamingResponse(self.chunks, headers=self.headers)
+
+    def get_robyn(self):
+        from robyn import Headers, StreamingResponse
+
+        return StreamingResponse(
+            iter(self.chunks),
+            headers=Headers(self.headers),
+            media_type=self.headers["Content-Type"],
+        )
 
 
 class EventStreamResponse(BaseEndpointResponse):
