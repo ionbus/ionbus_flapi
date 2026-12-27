@@ -2,8 +2,7 @@ app_type: fastapi
 port: 5080
 host: 127.0.0.1
 max_threads: 10
-jqx_local: false
-plotly_local: false
+asset_source: auto
 use_proxy: false
 proxy_prefix: Example_Flapi
 title: "Example Flapi {app_name} Server"

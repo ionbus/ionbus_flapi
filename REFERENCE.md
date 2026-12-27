@@ -4,6 +4,7 @@
 [Example walkthroughs](examples/README.md)
 
 - [Setup script](#setup-script) and [manual setup](#build-a-server-by-hand)
+- [Browser library sources and versions](#host-the-browser-libraries-locally)
 - [Core concepts](#core-concepts), [grids](#dataframes-with-framecomponent) and [forms](#forms)
 - [API endpoints](#api-endpoints), [requests](#request-context) and [cookies](#cookies)
 - [Local proxy and identity](#local-proxy-and-identity)
@@ -22,6 +23,7 @@ app_type: fastapi  # or "flask" or "robyn"
 host: 127.0.0.1
 port: 5080
 proxy_prefix: MyApp
+asset_source: auto
 title: My Application
 ```
 
@@ -337,8 +339,8 @@ grid = FrameComponent(
 
 The key is read-only and must contain unique strings or JavaScript-safe
 integers. Use `format_dict={"Price": {"editable": False}}` to lock other
-columns. Saved editing supports flat grids on pages without a live stream.
-A stream could change rows underneath the saved snapshot used by Cancel.
+columns. These single-user modes require a flat grid without a live
+stream. For shared data use [collaborative saves](#collaborative-grid-saves).
 
 The decorator checks for POST and `application/json`. It requires a
 matching `Origin` or `Sec-Fetch-Site: same-origin` and rejects conflicting
@@ -369,6 +371,52 @@ to check what the server actually saved.
 
 See [Edit and save positions](examples/README.md#edit-and-save-positions)
 for the handler, sample payloads and walkthrough.
+
+#### Collaborative grid saves
+
+[Shared positions](examples/README.md#shared-positions) uses a different
+save contract. Create the snapshot and render the page under the same
+lock used to publish changes. Use a named flat grid and a GRID stream
+with `include_pause=False` and `on_disconnect="freeze"`.
+
+```python
+grid = FrameComponent(
+    frame, name="Shared", editable=True, collaborative=True,
+    update_id="Symbol", verify_key="Symbol",
+    revision=revision, cell_history=latest_changes,
+    save_endpoint=prepare_route("Grids", "save_shared"),
+    save_mode="changed_rows",
+)
+```
+
+- `revision` is the global snapshot revision. Supply `cell_history` as
+  the latest committed change for each changed cell in ascending revision
+  order. Untouched cells start at revision zero.
+- **Save** sends each draft separately. `immediate` sends on completion
+  of an edit. `all_rows` is unsupported. A request looks like
+  `{"id":"AAPL","field":"Quantity","old":100,"new":150.3,"revision":0}`.
+  Check the original value and per-cell revision atomically. Derive the
+  actor from `get_request_context().authenticated_user` and check access
+  on every write. Use `require_json_post` on the POST handler.
+- Return `{"ok":true,"change":record}` and broadcast one ordered grid
+  delta containing `Change: record`, the same global `Revision`, the full
+  committed row in `Rows`, `UpdateId`, `GridName`, and the V1 checksum
+  of the complete committed frame. The first accepted edit might be
+
+  ```json
+  {"revision":1,"actor":"bob","timestamp":"2026-12-27T15:30:00+00:00",
+   "id":"AAPL","field":"Quantity","old":100,"new":150}
+  ```
+
+- The response acknowledges the edit. The ordered stream updates the
+  verified data and activity exactly once. The browser displays a separate
+  copy with drafts overlaid by stable ID. Inserts and deletes can use
+  ordinary verified row deltas. Use new IDs for new entities. A deleted
+  row's draft can be dismissed and cannot be resubmitted.
+- Return `{"ok":false,"message":"…","conflict":latest_record}` on a
+  stale edit. Omit `conflict` on a denial. Neither rejection broadcasts.
+  Retry checks the latest displayed revision again. Reload after a
+  verification failure. A timeout leaves the draft available to review.
 
 #### Two-axis scrolling and frozen panes
 
@@ -573,6 +621,9 @@ def my_endpoint():
 ```
 
 ### Local proxy and identity
+
+See [deployment options](deployment/README.md) for Caddy, Nginx,
+Compose and separate hosts.
 
 The [two-user walkthrough](examples/README.md#local-caddy-and-two-users)
 runs an optional [Caddyfile](deployment/Caddyfile) with a separate backend.
@@ -1167,8 +1218,10 @@ cd my_app
 python app.py config/local.yaml
 ```
 
-The generated `app.py` registers a single [Hello page](http://127.0.0.1:5080/My_App/Hello).
-Edit `hello()` to create your first page. Set the URL prefix and port with
+The generated `app.py` initializes Flapi and registers the `Main` group.
+Open [Hello](http://127.0.0.1:5080/My_App/Main/Hello) and edit `hello()`
+in `Main/endpoints.py`. Register additional pages in that module's
+`initialize()` function. Set the URL prefix and port with
 `--prefix` and `--port` when creating the project, or edit the YAML later.
 Use `--local-assets` to download the browser libraries during setup.
 
@@ -1185,13 +1238,28 @@ endpoint group and separate Windows and Linux configuration files.
 
 ### Host the browser libraries locally
 
-For a new FastAPI project, run
+Set `asset_source` in the YAML file passed to `app.py`. The setting
+controls Flapi's browser libraries. The Python server runs in the same
+place with either source.
+
+| `asset_source` | What happens at startup |
+|---|---|
+| `auto` (default) | Use local jQuery, jqWidgets and Plotly when all three are complete. Otherwise use CDNs for all three. |
+| `local` | Require a complete local set. Missing files stop startup with a repair command. |
+| `cdn` | Use web-hosted libraries even if local copies exist. Skip local discovery and ignore `asset_versions`. |
+
+Startup logs the selected source and local versions. It never downloads
+libraries. CDN pages need internet access in the browser. For an offline
+deployment, download the libraries first and set `asset_source: local`
+to prevent a fallback. In `auto` mode any nonempty `asset_versions`
+mapping also requires a complete local set.
+
+Add `--local-assets` to either quick start to download the libraries
+during setup. The generated configuration stays on `auto`.
 
 ```bash
-python -m pip install "ionbus-flapi[fastapi]"
-python -m ionbus_flapi.setup_project my_app --local-assets
-cd my_app
-python app.py config/linux.yaml
+python -m ionbus_flapi.setup_project my_app --empty --local-assets
+python -m ionbus_flapi.setup_project my_demo --example --local-assets
 ```
 
 For an existing Flask, FastAPI or Robyn project, run this from the project
@@ -1226,7 +1294,7 @@ For example, install a second combination alongside the latest releases.
 python -m ionbus_flapi.download_javascript --jquery 3.6.0 --jquery-ui 1.12.1 --jqwidgets 17.0.0 --plotly 3.3.1
 ```
 
-At startup Flapi scans the local folders once and chooses the highest
+For local discovery Flapi scans the folders once at startup and chooses the highest
 complete version of each library, comparing version numbers numerically.
 It makes no network requests. Restart after adding a version. Installing
 an older version alone does not downgrade the app.
@@ -1254,9 +1322,11 @@ returns the versioned URL with the application's proxy prefix.
 Pin versions you have tested together. Flapi selects each library
 independently, so test the combination when upgrading.
 
-Managed local versions take precedence over `jqx_local`,
-`plotly_local` and `plotly_version`. Set `local_assets: false` in the app
-configuration to return to the previous behavior without deleting files.
+Older YAML files that specify `local_assets`, `jqx_local`, `plotly_local`
+or `plotly_version` keep their previous behavior until you set
+`asset_source`. An explicit `asset_source` overrides all four settings.
+When migrating, remove the old keys and keep any local version pins
+under `asset_versions`.
 
 ## Maintainer releases
 

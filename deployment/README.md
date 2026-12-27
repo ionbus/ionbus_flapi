@@ -1,0 +1,221 @@
+# Deploy Flapi behind Caddy or Nginx
+
+For development, start with the two-user Caddy example. For a local
+container trial, generate the Compose directory below. For two separate
+hosts, see [native services](#native-services-and-proxmox-lxc).
+
+The example server is a teaching application with shared simulated data.
+Keep it private. Review routes, authorization, data handling and credentials
+before deploying your own application. Use one Flapi process for the
+in-process streams and jobs.
+
+## Local development
+
+From a generated example project on macOS, Windows or Linux, run
+
+```sh
+python -m ionbus_flapi.setup_proxy --dev
+```
+
+This downloads a pinned Caddy release into `.flapi-proxy`, checks its
+digest and asks for two test passwords. To supply a binary, append
+`--caddy PATH`. Run these commands in separate terminals in the project.
+
+```sh
+python app.py config/local_proxy.yaml
+python -m ionbus_flapi.run_proxy
+```
+
+Open [Who am I?](https://localhost:8443/Example_Flapi/Grids/WhoAmI).
+The project CA is local and untrusted by default. VS Code's embedded
+browser can have different trust settings from an external browser.
+Follow the **Local Caddy and two users** section of the example project's
+README to inspect the root certificate and try two accounts. Stop the
+local proxy before using port 8443 for Compose.
+
+## One Compose file, two profiles
+
+Run the generator from the project containing the test accounts.
+Generation is offline and requires a new destination. It copies the
+bcrypt password hashes and generates a fresh proxy secret. It leaves
+the project and development certificates alone. Use `--users PATH` to
+supply a separate Caddy users file with one name and bcrypt hash per line.
+
+```sh
+python -m ionbus_flapi.setup_deployment lab
+cd lab
+```
+
+Create `.env` with one line, e.g. `FLAPI_VERSION=1.2.0.0` **once that
+version is on PyPI**. Set it to the exact published version you want
+with collaborative support. The Dockerfile creates a fresh example from
+that version. Only `image/` goes into the build context. The container
+does not use your local checkout or project edits.
+
+Choose one profile. With Docker Compose run
+
+```sh
+docker compose --profile caddy config -q
+docker compose --profile caddy up --build
+```
+
+With rootless Podman and a [Compose provider](https://docs.podman.io/en/latest/markdown/podman-compose.1.html) run
+
+```sh
+podman compose --profile caddy config
+podman compose --profile caddy up --build
+```
+
+The proxy publishes only loopback port 8443. The app listens on 5051
+inside an [internal network](https://docs.docker.com/compose/how-tos/networking/).
+The browser needs CDN access for the example libraries. Keep the project
+directory private. On Windows check the directory ACL. The private
+directory holds the shared key, derived snippets and password hashes.
+Never commit it, dump the expanded proxy configuration or put the secret
+in the image. To rotate, generate a fresh set and replace all three key
+files together, then recreate both services.
+
+- **Caddy** stores its new local CA and certificates in the
+  `certificates` volume. Copy only the public root for inspection with
+  `docker compose --profile caddy cp caddy:/srv/data/pki/authorities/local/root.crt ./lab-root.crt`.
+  The local development CA is separate.
+- **Nginx** needs a matching localhost certificate chain and private key
+  in `private/localhost.crt` and `private/localhost.key`. For a local
+  trial with OpenSSL 3, run the following from the generated directory.
+  Keep the test key private and replace the pair when it expires.
+
+  ```sh
+  openssl req -x509 -newkey rsa:2048 -noenc -days 7 -subj /CN=localhost -addext subjectAltName=DNS:localhost -keyout private/localhost.key -out private/localhost.crt
+  docker compose --profile nginx config -q
+  docker compose --profile nginx up --build
+  ```
+
+Use `docker compose --profile caddy down` before switching, substituting
+the current profile and engine. Keep the volumes to retain the CA and
+SQLite changes. The two profiles share the positions volume. Recreate the
+proxy if you replace the application container and its address changes.
+
+**Rootless checklist.** Start the engine as the owner of the generated
+files. The default rootless UID mapping lets container root read that
+user's files. The Nginx worker reads only a separately mounted password
+file after dropping privileges. Mounts use shared SELinux labels. Use a
+dedicated directory. Check that the provider honors profiles, shared
+labels and the internal network. Confirm that the app can write its
+cache and Caddy can write its data volume. Inspect UID mappings before
+changing ownership. Keep key files private. Record the public root's
+fingerprint and save a disk edit, then run down and up again and verify
+both survived.
+
+## Native services and Proxmox LXC
+
+Start with two unprivileged Linux system containers on a private bridge.
+Run the proxy service in one and the Python application in the other.
+This layout needs no nested container engine. Example addresses are
+`10.20.0.10` for the proxy and `10.20.0.11` for the application.
+
+1. Allow inbound TCP 5051 on the app only from the proxy. Restrict the
+   proxy's HTTPS port to intended clients. Never forward port 5051 on the
+   router. The upstream carries the shared credential. Use an isolated
+   trusted link or an encrypted tunnel between hosts.
+2. Install the selected Python package in `/srv/venv` on the app host
+   and place the project in `/srv/demo`. Use a dedicated `flapi` account.
+   Copy the generated `proxy.yaml` to `/srv/demo/config/proxy.yaml`.
+   Set `host: 10.20.0.11`, `public_url: https://flapi.example.net`,
+   `proxy_secret_file: /etc/flapi/secret` and
+   `example_cache_dir: /var/lib/flapi`. Transfer only `private/secret`
+   to the app, readable by that account. Install `flapi.service` under
+   `/etc/systemd/system/`, run `systemctl daemon-reload` and
+   `systemctl enable --now flapi`. Check `journalctl -u flapi`.
+3. On the proxy host use the generated configuration for your chosen
+   proxy. Replace `app:5051` with `10.20.0.11:5051`. Match the external
+   hostname and port to `public_url`. Provision real user accounts and
+   your chosen trusted certificate. Distribute only the necessary proxy
+   files. Replace the sample account grants before using real data.
+4. For Caddy, set the site address to `https://flapi.example.net`.
+   Replace `tls internal` with your certificate and key paths or configure
+   automatic HTTPS with a suitable validation method. Set an absolute
+   writable storage path for the Caddy service. Keep the imported files
+   beside the configuration in `private/`. Validate with
+   `caddy validate --config /etc/caddy/Caddyfile`. The example disables
+   the admin API, so restart the service for changes.
+5. For Nginx, install the full config as `/etc/nginx/nginx.conf` on a
+   dedicated host. Set `listen 443 ssl`, `server_name`, certificate
+   paths and upstream. Use `/etc/nginx/private/proxy-key.conf` for the
+   include and an absolute path to an htpasswd file readable by the
+   worker. Check bcrypt support in the target system's crypt library.
+   Set PID and temporary paths for the distribution's service unit,
+   then run `nginx -t` before restarting. Preserve
+   [proxy_buffering off](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_buffering)
+   for SSE and streamed downloads.
+
+Both proxies must replace the identity and proxy key, discard incoming
+aliases and preserve the external Host including a nondefault port.
+Keep `require_identity: true`. For a different `identity_header`, replace
+the corresponding proxy header and strip its underscore aliases too.
+The application reads only `get_request_context().authenticated_user`
+for attribution. API handlers still check permissions and same-origin
+writes. Authentication alone does not grant access to every row.
+
+## Tailscale Serve
+
+For a private tailnet trial on the proxy host, keep basic authentication.
+Use the generated Caddyfile with the correct private backend address.
+Change the site to `http://127.0.0.1:8080`, add `bind 127.0.0.1`, and
+remove `tls internal`. Run [Tailscale Serve](https://tailscale.com/kb/1242/tailscale-serve)
+on that same host with `tailscale serve --bg http://127.0.0.1:8080`.
+Use the HTTPS hostname from `tailscale serve status` as Flapi's
+`public_url`. Inside Caddy's reverse proxy set `header_up Host` to that
+exact hostname and `header_up X-Forwarded-Proto https`. Restart both
+services. Restrict access with tailnet policy and test from another
+authorized device. Leave public Funnel disabled. Disable this mapping
+with `tailscale serve --https=443 off` when finished.
+
+## Optional Google accounts
+
+Use [OAuth2 Proxy's Google provider](https://oauth2-proxy.github.io/oauth2-proxy/configuration/providers/google/)
+on a private listener. Register the exact HTTPS callback
+`https://flapi.example.net/oauth2/callback` in Google. Configure the
+client ID, client secret, secure cookie secret and redirect URL outside
+Git. Use a dedicated hostname, secure cookies, `--reverse-proxy=true`,
+`--set-xauthrequest=true` and an
+[authenticated emails file](https://oauth2-proxy.github.io/oauth2-proxy/configuration/overview/)
+with one permitted address per line. Omit wildcard and broad domain
+grants. Map verified emails to application accounts explicitly.
+
+Replace Basic authentication for this host. Route `/oauth2/*` to the
+private OAuth2 Proxy service, preserving the external host and scheme.
+Keep its listener inaccessible to clients. Use `/oauth2/start` to initiate
+login. Return 401 for expired API requests so an edit is never redirected
+and replayed at a sign-in endpoint.
+
+- With [Caddy forward_auth](https://caddyserver.com/docs/caddyfile/directives/forward_auth),
+  clear any incoming `X-Auth-Request-Email` before the auth check. In
+  an ordered `route` block use `forward_auth 127.0.0.1:4180` with
+  `uri /oauth2/auth` and `copy_headers X-Auth-Request-Email`. Replace
+  the Basic identity assignment in the app reverse proxy with
+  `header_up X-Webauth-User {http.request.header.X-Auth-Request-Email}`.
+- With [Nginx auth_request](https://nginx.org/en/docs/http/ngx_http_auth_request_module.html),
+  send a bodyless internal subrequest to `/oauth2/auth` with the session
+  cookie and original URL. Set
+  `auth_request_set $email $upstream_http_x_auth_request_email;`
+  and replace the identity assignment with
+  `proxy_set_header X-Webauth-User $email;`.
+
+Preserve the other identity stripping and shared-key rules. Test a missing
+email, a denied account, a spoofed header, logout and an expired session.
+Review cookie forwarding and refresh behavior before handling sensitive
+data. These integration notes require testing against your identity provider.
+
+## Acceptance checks
+
+- Open WhoAmI with each account. Check the HTTPS URL, a spoofed header,
+  a missing login, direct backend rejection and private report ownership.
+- Try SharedPositions in separate profiles. Confirm conflicts, Retry and
+  Cancel. In LiveData/verified_pnl pause, wait for queued updates and
+  resume. The verified revision should advance without a gap.
+- Interrupt Grids/OrdersCSV and fetch another page. Test an upstream
+  failure mid-export. Discard partial output even if HTTP 200 already
+  arrived. For critical exports verify expected row counts or a separate
+  digest. Measure time to first body byte and validate the complete ZIP
+  from Grids/OrdersExcel. Allow enough upstream idle time for generation.
+- Repeat after recreation and verify that only the proxy port is exposed.

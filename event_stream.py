@@ -85,6 +85,7 @@ _UPDATE_FUNCTIONS = {
                     }
                 }
             }
+            if (window.flapiEditors?.has(GridName)) return;
             $("#grid"+GridName).jqxGrid('updatebounddata', 'cells');
         }
 """,

@@ -42,7 +42,7 @@ from ionbus_utils.logging_utils import logger
 from ionbus_utils.pandas_utils import rolled_up_frame
 from ionbus_utils.regex_utils import COMMA_SEMI_RE
 
-from . import identity, paged
+from . import collaborative, identity, paged
 from .downloads import downloads, full_report, orders
 from .edit_positions import edit_positions, save_positions
 
@@ -94,6 +94,8 @@ def initialize() -> None:
     """Initialize Grid Endpoints."""
     if get_config("use_proxy"):
         identity.register()
+    if get_config("public_url") and get_config("require_identity"):
+        collaborative.register()
     data = {}
     data["equity"] = pd.read_parquet("sampleData/equity.parquet")
     data["to_color"] = pd.read_parquet("sampleData/to_color_data.parquet")

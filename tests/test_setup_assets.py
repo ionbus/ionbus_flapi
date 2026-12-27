@@ -285,3 +285,82 @@ def test_missing_integrity(tmp_path, registry):
     with pytest.raises(ValueError, match="SHA-512.*jquery 1.2.3"):
         assets.setup_assets(tmp_path, jquery="1.2.3")
     assert not (tmp_path / "static/flapi-assets").exists()
+
+
+def browser_headers():
+    page = FlapiPage("Assets")
+    page.jqx_headers = True
+    return page._get_headers()
+
+
+def test_auto_switches_only_after_restart(tmp_path, monkeypatch, registry):
+    monkeypatch.chdir(tmp_path)
+    messages = []
+    monkeypatch.setattr("ionbus_flapi.app.logger.info", messages.append)
+    config = {"app_type": "fastapi"}
+    initialize(config)
+    assert get_config("asset_source") == "auto"
+    headers = browser_headers()
+    assert "ajax.googleapis.com" in headers
+    assert "cdn.plot.ly" in headers
+    assert "jqwidgets.com" in headers
+    assert "Browser assets: CDN" in messages[-1]
+    vendor = assets.setup_assets(tmp_path)
+    registry.clear()
+    assert browser_headers() == headers
+    initialize(config)
+    assert "https://" not in browser_headers()
+    assert "Browser assets: local" in messages[-1]
+    for name in ("jQuery", "jqWidgets", "Plotly"):
+        assert f"{name} 1.2.3" in messages[-1]
+    (vendor / "plotly/1.2.3/plotly.min.js").unlink()
+    initialize({**config, "asset_source": "auto"})
+    assert browser_headers() == headers
+    with pytest.raises(
+        InitializationError, match="plotly.*download_javascript"
+    ):
+        initialize({**config, "asset_source": "local"})
+    with pytest.raises(InitializationError, match="plotly"):
+        initialize({**config, "asset_versions": {"jquery": "1.2.3"}})
+
+
+def test_explicit_asset_sources(tmp_path, monkeypatch, registry):
+    monkeypatch.chdir(tmp_path)
+    config = {"app_type": "fastapi", "asset_source": "local"}
+    with pytest.raises(InitializationError, match="download_javascript"):
+        initialize(config)
+    assets.setup_assets(tmp_path)
+    registry.clear()
+    initialize(config)
+    assert "https://" not in browser_headers()
+    initialize(
+        {
+            **config,
+            "asset_source": "cdn",
+            "asset_versions": {"jquery": "9.9.9"},
+            "jqx_local": True,
+            "plotly_local": True,
+        }
+    )
+    assert get_config("_asset_versions") == {}
+    assert "jqwidgets.com" in browser_headers()
+    assert "cdn.plot.ly" in browser_headers()
+    assert "ajax.googleapis.com" in browser_headers()
+    with pytest.raises(InitializationError, match="asset_source"):
+        initialize({**config, "asset_source": "web"})
+    assert get_config("asset_source") == "cdn"
+
+
+def test_legacy_asset_paths(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    initialize(
+        {
+            "app_type": "fastapi",
+            "jqx_local": True,
+            "plotly_local": False,
+            "plotly_version": "2.0.0",
+        }
+    )
+    headers = browser_headers()
+    assert "/static/jqwidgets/jqx-all.js" in headers
+    assert "cdn.plot.ly/plotly-2.0.0.min.js" in headers

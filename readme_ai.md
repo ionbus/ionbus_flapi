@@ -636,7 +636,7 @@ download the latest versions during creation.
 - For framework development, `--example --link` requires a Git submodule
   checkout of `ionbus_flapi`. Edits affect the submodule. Use `--example`
   alone for independent projects.
-- Minimal project — `python -m ionbus_flapi.setup_project my_app --empty` creates one Hello page and `config/local.yaml`.
+- Minimal project — `python -m ionbus_flapi.setup_project my_app --empty` creates `config/local.yaml` and a `Main` group. Edit `hello()` in `Main/endpoints.py` for `/My_App/Main/Hello`.
 - Existing project — run `python -m ionbus_flapi.download_javascript` in the project root and restart the server.
 
 Setup downloads jQuery, jQuery UI, jqWidgets and Plotly with Python.
@@ -645,8 +645,11 @@ Startup picks the highest complete installed version of each library.
 Override individual entries in the YAML `asset_versions` mapping using
 `jquery`, `jquery-ui`, `jqwidgets` or `plotly` with an exact version or `latest`.
 The framework loads the local libraries automatically except for
-jQuery UI, which is available for custom pages. Use `local_assets: false`
-to disable automatic selection. See the [setup guide](REFERENCE.md#host-the-browser-libraries-locally)
+jQuery UI, which is available for custom pages. Set `asset_source: auto`
+(default) to use a complete local set or fall back to CDNs. Any local
+pin in auto mode requires the complete set. Use `local` to require local
+files or `cdn` to bypass discovery and pins. Startup logs its selection
+without downloading files. See the [setup guide](REFERENCE.md#host-the-browser-libraries-locally)
 for version overrides.
 
 ## Debugging Tips

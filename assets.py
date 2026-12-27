@@ -34,7 +34,9 @@ def complete(folder: Path, name: str) -> bool:
     return all((folder / file).is_file() for file in PACKAGES[name][2])
 
 
-def latest_versions(vendor: Path, pins: dict | None = None) -> dict[str, str]:
+def latest_versions(
+    vendor: Path, pins: dict | None = None, *, allow_incomplete: bool = False
+) -> dict[str, str]:
     """Resolve each version independently and compare numeric components."""
     if pins is None:
         pins = {}
@@ -45,8 +47,6 @@ def latest_versions(vendor: Path, pins: dict | None = None) -> dict[str, str]:
             raise InitializationError(
                 f"Unknown library in asset_versions: {name}"
             )
-    if not vendor.exists() and not pins:
-        return {}
 
     selected = {}
     for name in PACKAGES:
@@ -67,6 +67,8 @@ def latest_versions(vendor: Path, pins: dict | None = None) -> dict[str, str]:
                 installed, key=lambda v: tuple(map(int, v.split(".")))
             )
         if version not in installed:
+            if allow_incomplete and not pins:
+                return {}
             available = ", ".join(sorted(installed)) or "none"
             raise InitializationError(
                 f"Cannot select {name} {version}. "
@@ -76,3 +78,65 @@ def latest_versions(vendor: Path, pins: dict | None = None) -> dict[str, str]:
             )
         selected[name] = version
     return selected
+
+
+LEGACY_ASSET_KEYS = (
+    "local_assets",
+    "jqx_local",
+    "plotly_local",
+    "plotly_version",
+)
+
+
+def configure_assets(config: dict, vendor: Path) -> str:
+    """Resolve assets before publishing the config. Return a startup summary."""
+    pins = config.get("asset_versions")
+    legacy = "asset_source" not in config and any(
+        key in config for key in LEGACY_ASSET_KEYS
+    )
+    if legacy:
+        # Preserve existing per-library paths and opt-outs for older YAML.
+        versions = {}
+        if config.get("local_assets", True):
+            versions = latest_versions(
+                vendor, pins, allow_incomplete=not vendor.exists()
+            )
+    else:
+        source = config.setdefault("asset_source", "auto")
+        if source not in ("auto", "local", "cdn"):
+            raise InitializationError(
+                "asset_source must be auto, local or cdn"
+            )
+        versions = {}
+        if source != "cdn":
+            versions = latest_versions(
+                vendor, pins, allow_incomplete=source == "auto"
+            )
+
+    config["_asset_versions"] = versions
+    if versions:
+        labels = {
+            "jquery": "jQuery",
+            "jquery-ui": "jQuery UI",
+            "jqwidgets": "jqWidgets",
+            "plotly": "Plotly",
+        }
+        details = ", ".join(
+            f"{labels[name]} {version}" for name, version in versions.items()
+        )
+        return f"Browser assets: local ({details})"
+    if legacy:
+        local = [
+            name
+            for name, flag in (
+                ("jqWidgets", "jqx_local"),
+                ("Plotly", "plotly_local"),
+            )
+            if config.get(flag, True)
+        ]
+        if local:
+            return (
+                "Browser assets: CDN with legacy local files for "
+                + ", ".join(local)
+            )
+    return "Browser assets: CDN (browser internet access required)"

@@ -19,6 +19,8 @@ from urllib.request import urlopen
 
 import yaml
 
+from ionbus_flapi.assets import LEGACY_ASSET_KEYS
+
 VERSION = "2.11.9"
 # GitHub release asset digests, pinned with the version.
 DIGESTS = {
@@ -132,17 +134,17 @@ def _local_config() -> dict:
         "host": "127.0.0.1",
         "port": 5051,
         "proxy_prefix": "Example_Flapi",
-        "jqx_local": False,
-        "plotly_local": False,
     }
     base = Path("config/local.yaml")
     if base.is_file():
         defaults = yaml.safe_load(base.read_bytes())
-        for key in ("proxy_prefix", "jqx_local", "plotly_local"):
+        for key in (
+            "proxy_prefix", "asset_source", "asset_versions", *LEGACY_ASSET_KEYS
+        ):
             if key in defaults:
                 config[key] = defaults[key]
-    elif Path("static/flapi-assets").is_dir():
-        config.update(jqx_local=True, plotly_local=True)
+    if not any(key in config for key in LEGACY_ASSET_KEYS):
+        config.setdefault("asset_source", "auto")
     config.update(
         use_proxy=True,
         identity_header="X-Webauth-User",

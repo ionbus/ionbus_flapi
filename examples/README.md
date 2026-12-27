@@ -13,6 +13,9 @@ in `l2Frames.pkl.gz`. Only load trusted pickle files.
 Setup copies the project offline. The browser uses CDNs by default.
 For local hosting run `python -m ionbus_flapi.download_javascript`
 inside `my_demo` and restart, or add `--local-assets` when creating it.
+The default `asset_source: auto` selects local libraries when the full
+set is available. Use `local` to require them or `cdn` to force web hosting.
+Startup logs the selection and never downloads libraries.
 
 ## Find a working example
 
@@ -22,6 +25,7 @@ after starting the server. The paths below are relative to its URL prefix.
 | I want to… | Open | Start in Python |
 |---|---|---|
 | [Test two authenticated users](#local-caddy-and-two-users) | `Grids/WhoAmI` (proxy only) | [identity.py](Grids/identity.py) |
+| [Resolve competing edits](#shared-positions) | `Grids/SharedPositions` (proxy only) | [collaborative.py](Grids/collaborative.py) |
 | Return query parameters as JSON | `APIs/mirror?symbol=AAPL` | [api_mirror_function](APIs/endpoints.py) |
 | Embed a Dash application | `Dash/flaskDash` | [flask_dash](Dash/endpoints.py) |
 | Filter option choices by ticker | `Forms/OptionSuggestions` | [option_form and suggest_options](Forms/endpoints.py) |
@@ -562,3 +566,42 @@ Separate storage keys prevent accidental reuse. Anyone with access to
 the same browser profile can inspect local storage. Use **Reset Settings**
 on each grid before leaving a shared computer, or clear site data for
 localhost. Omit filters from saved preferences for sensitive data.
+
+## Shared positions
+
+Use the [two-user setup](#local-caddy-and-two-users). Open
+[Shared positions](https://localhost:8443/Example_Flapi/Grids/SharedPositions)
+as Bob and George in separate browser profiles. Start in **memory / Save**.
+Restart the application to reset this store.
+
+1. In George's window change AAPL Quantity from 100 to 200 and press Enter.
+   Leave it unsaved. In Bob's window change the same cell to 150 and save.
+2. George still sees 200 in the grid. Below it he sees the original 100,
+   his draft and Bob's 150. The status verifies the committed data at
+   revision 1. Click **Save** as George to see the conflict.
+3. **Retry** submits George's 200 against Bob's 150. Both windows show
+   two activity entries, one per save. **Use latest** instead accepts
+   Bob's value. **Cancel** discards all remaining local edits.
+4. Try simultaneous edits to Quantity and Target on the same row. Both
+   saves succeed because they check separate cell revisions.
+5. Switch both windows to **memory / auto**. Press Enter after editing
+   a quantity. Try 150.3 to see a whole number come back. Edit IBM to
+   see a private rejection. The other viewer receives no activity for it.
+6. Switch both to **disk / Save**, edit, save and restart Flapi. The
+   positions and their latest changes survive in
+   `.flapi-cache/positions.sqlite3` under the project, or in
+   `example_cache_dir` if configured. Keep that directory private.
+
+[collaborative.py](Grids/collaborative.py) registers the page and save
+handler. It shares simulated data with the viewers. Only verified
+`bob` and `george` may edit AAPL and MSFT. Replace the grant in
+`Positions.commit` and restrict access to the page and stream for your
+own audience. The application owns the audit log and its retention.
+Both stores use SQLite, one in memory and one on disk. Each cell save
+and its activity record commit together. Multiple cells save individually,
+so one denial does not undo other accepted cells.
+
+The example uses one server process. Separate workers would need a
+shared publisher and coordinated snapshots even with shared storage.
+The page shows the last change per cell on load, then up to 50 entries.
+A frozen stream requires a reload. Copy any drafts you want to keep first.

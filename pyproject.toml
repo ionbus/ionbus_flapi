@@ -107,9 +107,11 @@ anaconda_user = "ionbus"
 include_readmes = true
 exclude_directories = ["tests", "graphify-out", "conda-recipe"]
 include_files = [
-    "*.md", "dev/*.md", "py.typed", "stream_client.js", "grid_edit.js",
+    "*.md", "dev/*.md", "py.typed", "stream_client.js", "grid_edit.js", "grid_shared.js",
     "grid_download.js", "grid_xlsx.js", "grid_settings.js", "grid_paged.js",
     "examples/README.md", "examples/local.yaml", "deployment/Caddyfile",
+    "deployment/nginx.conf", "deployment/Dockerfile", "deployment/compose.yaml",
+    "deployment/flapi.service", "deployment/README.md",
     "examples/sampleData/*",
 ]
 

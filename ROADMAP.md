@@ -17,8 +17,8 @@
 | ☑ | 8 | [Background jobs with progress tracking](#8-background-jobs) |
 | ☑ | 9 | [Server-side pagination](#9-server-side-pagination) |
 | ☑ | 10 | [Local Caddy setup for two users](#10-local-caddy-setup) |
-| ☐ | 11 | [Collaborative grid editing](#11-collaborative-editing) |
-| ☐ | 12 | [Caddy and Nginx deployment support](#12-deployment) |
+| ☑ | 11 | [Collaborative grid editing](#11-collaborative-editing) |
+| ◐ | 12 | [Caddy and Nginx deployment support](#12-deployment) |
 
 Steps 1–9 can run without a reverse proxy. Steps 10–12 cover authenticated
 users, collaborative editing and deployment.
@@ -94,15 +94,18 @@ a shared browser profile. Check same-origin saves through HTTPS.
 
 ### 11. Collaborative editing
 
-Show who changed each value and let users resolve competing edits
-without losing their drafts. Reconcile server-corrected values and make
-Cancel safe during live updates. [Two-browser example (F6b, E2b)](ROADMAP_DESIGN.md#collaborative-editing)
+Try [Shared positions](examples/README.md#shared-positions) as Bob
+and George. Compare Save and immediate mode, resolve competing edits
+and switch between in-memory and persistent SQLite storage.
+[Two-browser checks (F6b, E2b)](ROADMAP_DESIGN.md#collaborative-editing)
 
 ### 12. Deployment
 
-Validate [identity forwarding](ROADMAP_DESIGN.md#identity-and-access) and
-live streaming through Caddy and Nginx in the home lab. Package working
-configurations for both. [Deployment plan (F7)](ROADMAP_DESIGN.md#deployment)
+[Generate a local Compose directory](deployment/README.md) or configure
+native services. Both proxies passed the local backend and browser checks.
+The remaining work is to run the two Compose profiles with Docker and
+rootless Podman and validate separate hosts and sign-in in the home lab.
+[Results and remaining checks (F7)](ROADMAP_DESIGN.md#deployment)
 
 [Full design notes and acceptance tests](ROADMAP_DESIGN.md) ·
 [Open implementation questions](ROADMAP_DESIGN.md#open-implementation-questions)

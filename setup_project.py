@@ -123,7 +123,7 @@ Thumbs.db
     print(f"  2. Run: python app.py config/{config}.yaml")
     path = f"{proxy_prefix}/" if proxy_prefix else ""
     if empty:
-        path += "Hello"
+        path += "Main/Hello"
     print(f"  3. Open: http://127.0.0.1:{port}/{path}")
 
 
@@ -133,26 +133,48 @@ def _create_empty(base: Path, prefix: str, port: int) -> None:
         "host": "127.0.0.1",
         "port": port,
         "proxy_prefix": prefix,
-        "jqx_local": False,
-        "plotly_local": False,
+        "asset_source": "auto",
     }
     create_file(base / "config/local.yaml", yaml.safe_dump(config, sort_keys=False))
+    create_directory(base / "Main")
+    create_file(base / "Main/__init__.py", '"""Main endpoint group."""\n')
+    create_file(
+        base / "Main/endpoints.py",
+        '''"""Pages for the Main endpoint group."""
+
+from ionbus_flapi import FlapiPage, register_endpoint
+
+MODULE_NAME = "Main"
+HTML_DESCRIPTION = "<li>Main application pages.</li>"
+
+
+def initialize() -> None:
+    register_endpoint(MODULE_NAME, "Hello", hello, ep_description="Hello")
+
+
+def hello() -> FlapiPage:
+    return FlapiPage(title="Hello", objects=["<p>Hello from Flapi!</p>"])
+''',
+    )
     create_file(
         base / "app.py",
         '''"""Start the server with python app.py config/local.yaml."""
 
 import sys
 
-from ionbus_flapi import FlapiPage, initialize, register_endpoint, serve
-
-
-def hello() -> FlapiPage:
-    return FlapiPage(title="Hello", objects=["<p>Hello from Flapi!</p>"])
+from ionbus_flapi import initialize, register_endpoint_group, serve
 
 
 if __name__ == "__main__":
     initialize(sys.argv[1])
-    register_endpoint(None, "Hello", hello, ep_description="Hello")
+
+    import Main.endpoints
+
+    register_endpoint_group(
+        Main.endpoints.initialize,
+        Main.endpoints.MODULE_NAME,
+        Main.endpoints.HTML_DESCRIPTION,
+    )
     serve()
 ''',
     )
@@ -167,8 +189,7 @@ def _create_starter(base: Path, proxy_prefix: str, port: int) -> None:
 host: 0.0.0.0
 port: {port}
 proxy_prefix: {proxy_prefix}
-jqx_local: false
-plotly_local: false
+asset_source: auto
 title: {proxy_prefix} Pages Being Served
 """
     create_file(base / "config" / "windows.yaml", config_content)

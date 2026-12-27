@@ -90,8 +90,8 @@ def test_bundled_example(tmp_path, monkeypatch):
     }
 
     assert "shutdown_code" not in config
-    assert config["jqx_local"] is False
-    assert config["plotly_local"] is False
+    assert config["asset_source"] == "auto"
+    assert "jqx_local" not in config and "plotly_local" not in config
 
 
 def test_existing_destination_is_untouched(tmp_path):
@@ -127,15 +127,23 @@ def test_optional_assets_and_retry(tmp_path, monkeypatch):
     assert calls == [(project, {}), (project, {})]
 
 
-def test_empty_project_serves_hello(tmp_path, monkeypatch):
+def test_empty_project_serves_hello(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(sys, "argv", ["setup_project", "my_app", "--empty"])
     main()
+    assert "http://127.0.0.1:5080/My_App/Main/Hello" in capsys.readouterr().out
     monkeypatch.chdir(tmp_path / "my_app")
     project = tmp_path / "my_app"
+    assert (project / "Main/__init__.py").is_file()
+    assert "def hello(" in (project / "Main/endpoints.py").read_text()
+    assert "def hello(" not in (project / "app.py").read_text()
+    monkeypatch.syspath_prepend(str(project))
+    monkeypatch.delitem(sys.modules, "Main", raising=False)
+    monkeypatch.delitem(sys.modules, "Main.endpoints", raising=False)
     config = yaml.safe_load((project / "config/local.yaml").read_text())
     assert config["app_type"] == "fastapi"
     assert config["host"] == "127.0.0.1"
+    assert config["asset_source"] == "auto"
     assert config["port"] == 5080
     assert (project / "static/base.css").is_file()
     assert not (project / "Sample").exists()
@@ -148,8 +156,8 @@ def test_empty_project_serves_hello(tmp_path, monkeypatch):
     monkeypatch.setattr(flapi, "serve", _register_core_routes)
     runpy.run_path("app.py", run_name="__main__")
     client = TestClient(flapi.get_flapi().get_app())
-    assert 'href="/My_App/Hello"' in client.get("/My_App/").text
-    assert "Hello from Flapi!" in client.get("/My_App/Hello").text
+    assert 'href="/My_App/Main/Hello"' in client.get("/My_App/").text
+    assert "Hello from Flapi!" in client.get("/My_App/Main/Hello").text
 
 
 def test_empty_and_example_are_exclusive(tmp_path, monkeypatch):

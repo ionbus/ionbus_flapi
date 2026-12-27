@@ -212,16 +212,23 @@ inserts, deletions and competing edits during a draft.
 
 ### Required collaborative walkthroughs
 
-- [ ] **Live notification.** In immediate mode, show the other viewer the
+[Shared positions](examples/README.md#shared-positions) passed the
+two-session WebKit walkthrough through both proxies. The disk example
+also passed immediate saves, rounding and private rejection in WebKit.
+[Automated tests](tests/test_collaborative.py) cover both receipt orders,
+drafts during insert and delete, independent columns and rollback when
+the history insert fails.
+
+- [x] **Live notification.** In immediate mode, show the other viewer the
   accepted value and who changed it. Rejected edits must stay private.
-- [ ] **Bob and George in two browser sessions.** Both start at AAPL
+- [x] **Bob and George in two browser sessions.** Both start at AAPL
   quantity 100. George drafts 200. Bob saves 150. George sees Bob's change
   without losing his draft. Submit the stale edit and show the conflict.
   Retry against the new revision. The activity view should show Bob changing
   100 to 150 and George changing 150 to 200, each exactly once. Repeat with
   different columns and confirm both edits succeed. Verify V1 still passes
   while George has a draft.
-- [ ] **Replace the demo store.** Start with a single-process in-memory
+- [x] **Replace the demo store.** Start with a single-process in-memory
   example and clearly label simulated identities. Show a persistent variant
   using SQLite with a conditional write and history insert in one transaction.
   Demonstrate a denied edit and confirm it produces no committed change.
@@ -433,6 +440,29 @@ Google sign-in through OAuth2 Proxy.
   proxy timeouts.
 - Add a Tailscale Serve recipe, a systemd service example and
   optional deployment notes for separate Proxmox LXC containers.
+
+### Local deployment checks · December 27, 2026
+
+The [deployment guide](deployment/README.md) covers both profiles and
+the native service setup. The generator is separate from project creation
+so normal projects need no proxy files or accounts.
+
+- [x] macOS loopback with Caddy 2.11.9 and Nginx 1.31.11. FastAPI, Flask
+  and Robyn passed direct rejection, Basic authentication, spoofed header
+  replacement, private job ownership, same-origin saves, two-user edits,
+  SSE delivery and a new request after client-side CSV cancellation.
+- [x] FastAPI with both proxies. WebKit paused, queued six ticks and
+  resumed with verified data. HTTPX detected a truncated CSV stream as a
+  protocol error. A 100,000-row workbook reached the first body byte in
+  1.13 s via Caddy and 1.16 s via Nginx. Both ZIP files validated. These
+  single local measurements are examples, not timeout guarantees.
+- [x] Validated the generated Caddyfile, a loopback Nginx configuration
+  and both Compose profiles with the standalone Compose CLI.
+- [ ] Run both profiles on Docker and rootless Podman after publication.
+  Check volume permissions, bcrypt support, TLS renewal, database and
+  certificate persistence across recreation.
+- [ ] Validate the separate proxy and app hosts, firewall, systemd,
+  Tailscale and Google account restrictions in the home lab.
 
 ## Open implementation questions
 

@@ -179,10 +179,13 @@ class FlapiPage:
             <script src="{jquery}"></script>
             """
 
-        # Plotly - use local by default, CDN if plotly_local is False
+        # Only older configurations use unversioned local library paths.
+        legacy = get_config("asset_source") is None
         if self.include_plotly:
-            plotly_local = get_config("plotly_local", True)
-            plotly_version = get_config("plotly_version", "3.3.1")
+            plotly_local = legacy and get_config("plotly_local", True)
+            plotly_version = (
+                get_config("plotly_version", "3.3.1") if legacy else "3.3.1"
+            )
             if local or plotly_local:
                 plotly_js = (
                     prepare_asset_url("plotly", "plotly.min.js") if local
@@ -200,8 +203,7 @@ class FlapiPage:
 
         # JQX widgets (for grids)
         if self.jqx_headers:
-            # Use local static files by default, CDN if jqx_local is False
-            jqx_local = get_config("jqx_local", True)
+            jqx_local = legacy and get_config("jqx_local", True)
             if local or jqx_local:
                 def jqx_url(filename: str) -> str:
                     if local:

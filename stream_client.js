@@ -104,6 +104,7 @@ function watchStream(source, apply, options) {
     function freeze(reason, allowReload = true) {
         if (stopped) return;
         stopped = true;
+        window.flapiEditors?.forEach(editor => editor.freeze());
         clearInterval(watchdog);
         clearTimeout(timer);
         if (channel) {
@@ -241,6 +242,7 @@ function watchStream(source, apply, options) {
             table.Revision = msg.Revision;
         }
         if (checkOnly || checkpoint) verify(table, msg);
+        if (!checkOnly) window.flapiEditors?.get(msg.GridName)?.receive(msg);
     }
 
     try {

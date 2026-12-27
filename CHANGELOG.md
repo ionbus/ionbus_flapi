@@ -4,6 +4,18 @@
 
 ### Added
 
+- [Browser library selection](REFERENCE.md#host-the-browser-libraries-locally)
+  supports `asset_source: auto`, `local` and `cdn`. Startup logs the selected
+  source and installed versions in use. Existing per-library settings
+  still work when `asset_source` is omitted.
+
+- [Collaborative editing](examples/README.md#shared-positions) preserves
+  drafts across verified updates, attributes accepted changes and lets
+  users resolve conflicts. The example uses SQLite in memory or on disk.
+- [Deployment templates](deployment/README.md) include Caddy and Nginx
+  profiles for Compose, a systemd service and native deployment guidance.
+  Generate a private trial directory with `python -m ionbus_flapi.setup_deployment lab`.
+
 - [Local Caddy setup](examples/README.md#local-caddy-and-two-users)
   provides two test accounts, a verified request identity, per-user
   grid preferences and report ownership across all three backends.
@@ -21,6 +33,9 @@
   options across all backends. SameSite defaults to Lax.
 
 ### Changed
+
+- New `--empty` projects put the Hello page in `Main/endpoints.py`.
+  The default route for `my_app` is now `/My_App/Main/Hello`.
 
 - Flask API error dictionaries now use the same HTTP status and message
   as FastAPI and Robyn.

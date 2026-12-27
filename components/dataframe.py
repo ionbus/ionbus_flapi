@@ -18,6 +18,7 @@ import pandas as pd
 from ionbus_flapi.components.base import BaseComponent
 from ionbus_flapi.components.downloads import FORMATS, SCOPES, GridDownloads
 from ionbus_flapi.errors import NoContextError
+from ionbus_flapi.event_stream import EventStreamTypes
 from ionbus_flapi.request import get_request_context
 from ionbus_flapi.verification import (
     MAX_SAFE_INTEGER,
@@ -328,6 +329,7 @@ _CLICK_HOOK_JS_TEMPLATE = r"""
 
 
 _PACKAGE = Path(__file__).parents[1]
+_SHARED_JS = (_PACKAGE / "grid_shared.js").read_text(encoding="utf-8")
 _GRID_EDIT_JS = (_PACKAGE / "grid_edit.js").read_text(encoding="utf-8")
 _GRID_SETTINGS_JS = (_PACKAGE / "grid_settings.js").read_text(encoding="utf-8")
 
@@ -418,6 +420,8 @@ class FrameComponent(BaseComponent):
         self.update_id = kwargs.pop("update_id", None)
         self.verify_key = kwargs.pop("verify_key", None)
         self.revision = kwargs.pop("revision", 0)
+        self.collaborative = kwargs.pop("collaborative", False)
+        self.cell_history = kwargs.pop("cell_history", [])
         self.format_dict = kwargs.pop("format_dict", {})
         self.format_number_tuples = kwargs.pop("format_number_tuples", [])
         self.format_tuples = kwargs.pop("format_tuples", [])
@@ -459,8 +463,7 @@ class FrameComponent(BaseComponent):
                 "Editable tree grids are not supported in FrameComponent"
             )
 
-        if self.save_endpoint is not None:
-            self._validate_editor(frame)
+        self._validate_save_options(frame)
 
         self.frame = self._prepare_frame(frame, name)
 
@@ -485,7 +488,7 @@ class FrameComponent(BaseComponent):
                 raise ValueError(
                     "Verified grids require an explicit string name"
                 )
-            if self.is_treegrid or self.editable:
+            if self.is_treegrid or (self.editable and not self.collaborative):
                 raise ValueError(
                     "Verification requires a read-only flat grid"
                 )
@@ -500,7 +503,19 @@ class FrameComponent(BaseComponent):
             return frame.map(cleanup_frame_values_for_js)
         return frame.applymap(cleanup_frame_values_for_js)
 
-    def _validate_editor(self, frame: pd.DataFrame) -> None:
+    def _validate_save_options(self, frame: pd.DataFrame) -> None:
+        if self.collaborative and (
+            not self.save_endpoint
+            or not self.verify_key
+            or self.verify_key != self.update_id
+            or self.save_mode == "all_rows"
+        ):
+            raise ValueError(
+                "Collaborative saves require matching verify_key and "
+                "update_id, a save_endpoint and changed_rows or immediate"
+            )
+        if self.save_endpoint is None:
+            return
         if (
             not self.editable
             or not isinstance(self.save_endpoint, str)
@@ -551,7 +566,15 @@ class FrameComponent(BaseComponent):
         )
 
     def _editor_js(self) -> str:
-        if self.page is not None and self.page.stream:
+        stream = self.page.stream if self.page is not None else None
+        if self.collaborative:
+            if not stream or stream[0].include_pause:
+                raise ValueError(
+                    "Collaborative grids require include_pause=False"
+                )
+            if not stream[0].modes & EventStreamTypes.GRID:
+                raise ValueError("Collaborative grids need GRID stream events")
+        elif stream:
             raise ValueError("Grid saves cannot be combined with live streaming")
         options = {
             "timeout": round(self.save_timeout * 1000),
@@ -565,9 +588,17 @@ class FrameComponent(BaseComponent):
                 and self.format_dict.get(col, {}).get("editable", True)
             ],
         }
+        editor = _GRID_EDIT_JS
+        if self.collaborative:
+            editor = _SHARED_JS
+            options.update(
+                history=self.cell_history,
+                name=self.name,
+                revision=self.revision,
+            )
         settings = json.dumps(options).replace("<", r"\u003c")
         return (
-            f"const edits{self.name} = ({_GRID_EDIT_JS})("
+            f"const edits{self.name} = ({editor})("
             f'$("#grid{self.name}"), window.data{self.name}, {settings});'
         )
 
@@ -888,6 +919,10 @@ class FrameComponent(BaseComponent):
         )
         dark = 'theme: "metrodark",' if self.is_treegrid else ""
 
+        local_data = (
+            f"edits{self.name}.view" if self.collaborative
+            else f"window.data{self.name}"
+        )
         grid_js = f"""
             // Data for grid: {self.name}
             // Use window scope for SSE streaming compatibility
@@ -896,7 +931,7 @@ class FrameComponent(BaseComponent):
             {editor}
             {dropdown_fields}
             var source{self.name} = {{
-                localdata: window.data{self.name},
+                localdata: {local_data},
                 datafields: [
                     {data_field_string}
                 ],

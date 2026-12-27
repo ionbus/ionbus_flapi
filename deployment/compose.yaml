@@ -1,0 +1,43 @@
+services:
+  app:
+    build:
+      context: ./image
+      args:
+        FLAPI_VERSION: "${FLAPI_VERSION:?Set FLAPI_VERSION to a published version with steps 11 and 12}"
+    volumes:
+      - ./proxy.yaml:/srv/demo/config/proxy.yaml:ro,z
+      - ./private/secret:/run/flapi-secret:ro,z
+      - positions:/srv/demo/.flapi-cache
+    networks: [backend]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+  caddy:
+    profiles: [caddy]
+    image: caddy:2.11.9-alpine
+    depends_on: [app]
+    ports: ["127.0.0.1:8443:8443"]
+    working_dir: /srv
+    command: ["caddy", "run", "--config", "/srv/Caddyfile"]
+    volumes:
+      - ./Caddyfile:/srv/Caddyfile:ro,z
+      - ./private:/srv/private:ro,z
+      - certificates:/srv/data
+    networks: [backend, edge]
+  nginx:
+    profiles: [nginx]
+    image: nginx:stable-alpine
+    depends_on: [app]
+    ports: ["127.0.0.1:8443:8443"]
+    entrypoint: ["nginx", "-p", "/srv/", "-c", "nginx.conf", "-e", "stderr", "-g", "daemon off;"]
+    volumes:
+      - ./nginx.conf:/srv/nginx.conf:ro,z
+      - ./private/htpasswd:/srv/htpasswd:ro,z
+      - ./private:/srv/private:ro,z
+    networks: [backend, edge]
+networks:
+  backend:
+    internal: true
+  edge: {}
+volumes:
+  positions: {}
+  certificates: {}

@@ -9,6 +9,7 @@ import yaml
 
 from ionbus_flapi import InitializationError, setup_proxy
 from ionbus_flapi.proxy import configure_proxy
+from ionbus_flapi.setup_deployment import prepare
 
 
 def test_prepare(tmp_path, monkeypatch):
@@ -51,3 +52,50 @@ def test_verify_before_unpack(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="SHA-256"):
         setup_proxy.download(tmp_path / "caddy")
     assert not list(tmp_path.iterdir())
+
+
+def test_deployment(tmp_path):
+
+    users = tmp_path / "users"
+    users.write_text("bob bad\nimport /tmp/injection")
+    target = tmp_path / "deployment"
+    with pytest.raises(ValueError):
+        prepare(target, users)
+    users.write_text("bob $2a$12$" + "A" * 53 + "\n")
+    prepare(target, users)
+    with pytest.raises(FileExistsError):
+        prepare(target, users)
+    private = target / "private"
+    key = (private / "secret").read_text()
+    assert len(key) == 64 and key in (private / "proxy-key.conf").read_text()
+    assert key in (private / "caddy-key").read_text()
+    assert (private / "htpasswd").read_text().startswith("bob:$2a$")
+    assert "app:5051" in (target / "Caddyfile").read_text()
+    assert "bind 127" not in (target / "Caddyfile").read_text()
+    assert "proxy_buffering off" in (target / "nginx.conf").read_text()
+    assert (target / "image/Dockerfile").is_file()
+    for path in target.iterdir():
+        if path.is_file():
+            assert key not in path.read_text()
+    compose = yaml.safe_load((target / "compose.yaml").read_text())
+    assert compose["networks"]["backend"]["internal"]
+    services = compose["services"]
+    assert "ports" not in services["app"]
+    for proxy in ("caddy", "nginx"):
+        assert services[proxy]["ports"] == ["127.0.0.1:8443:8443"]
+
+
+def test_proxy_keeps_asset_selection(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert setup_proxy._local_config()["asset_source"] == "auto"
+    config = tmp_path / "config"
+    config.mkdir()
+    path = config / "local.yaml"
+    path.write_text("asset_source: local\nasset_versions:\n  jquery: 3.6.0\n")
+    proxy = setup_proxy._local_config()
+    assert proxy["asset_source"] == "local"
+    assert proxy["asset_versions"] == {"jquery": "3.6.0"}
+    path.write_text("jqx_local: true\nplotly_local: false\n")
+    proxy = setup_proxy._local_config()
+    assert "asset_source" not in proxy
+    assert proxy["jqx_local"] and not proxy["plotly_local"]

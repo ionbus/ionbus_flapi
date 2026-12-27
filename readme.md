@@ -23,6 +23,16 @@ python -m pip install "ionbus-flapi[all]"
 Choose one path below. Run the commands from the directory where you
 want to create your project. Both servers use port 5080 by default.
 
+**JavaScript and CSS** — By default, the browser loads libraries from
+the web. To serve them locally, add `--local-assets` to either
+`setup_project` command below. For an existing project, run
+`python -m ionbus_flapi.download_javascript` in the project directory
+and restart Flapi.
+
+Startup reports which source it selected and never downloads libraries.
+[Choose automatic, local or CDN hosting](REFERENCE.md#host-the-browser-libraries-locally)
+with `asset_source` in the YAML file.
+
 ### Copy the example server
 
 Start here to explore working grids, forms, charts and live dashboards.
@@ -45,12 +55,14 @@ cd my_app
 python app.py config/local.yaml
 ```
 
-Open [Hello](http://127.0.0.1:5080/My_App/Hello). Edit `hello()` in
-`app.py` to replace the one placeholder page. Change the port, URL prefix
+Open [Hello](http://127.0.0.1:5080/My_App/Main/Hello). Edit `hello()` in
+`Main/endpoints.py` to replace the placeholder page. Change the port, URL prefix
 or backend in `config/local.yaml`.
 
 ## Learn more
 
 - [Host JavaScript and CSS locally](REFERENCE.md#host-the-browser-libraries-locally)
+- [Shared grid editing](examples/README.md#shared-positions)
+- [Deploy with Caddy or Nginx](deployment/README.md)
 - [Framework reference](REFERENCE.md)
 - [Development roadmap](ROADMAP.md)

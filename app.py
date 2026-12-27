@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 import yaml
 
-from ionbus_flapi.assets import latest_versions
+from ionbus_flapi.assets import configure_assets
 from ionbus_flapi.config import (
     _initializing_config,
     get_app_name,
@@ -544,19 +544,14 @@ def initialize(config: str | dict) -> None:
         raise InitializationError.dependency(app_type, exc) from exc
 
     # Resolve all pins while the previous server is still intact.
-    config_obj["_asset_versions"] = (
-        latest_versions(
-            static / "flapi-assets", config_obj.get("asset_versions")
-        )
-        if config_obj.get("local_assets", True)
-        else {}
-    )
+    asset_summary = configure_assets(config_obj, static / "flapi-assets")
     with _initializing_config(config_obj):
         candidate = app_class()
         # Publish routing only after the backend has finished constructing.
         initialize_routing(candidate)
     _flapi_app = candidate
     _server_initialized = True
+    logger.info(asset_summary)
 
 
 def serve() -> None:
