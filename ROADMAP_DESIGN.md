@@ -59,16 +59,13 @@ timeout and a queue limit of 10,000 messages per tab. See
 | Interruption policy | Behavior |
 |---|---|
 | Freeze | Recommended for critical pages. Stop applying updates, preserve drafts and offer Reload. |
-| Reload | Request a fresh page and snapshot automatically. Freeze instead after detected edits or a previous automatic attempt. |
-| Continue | Default for ordinary pages. Resume with a persistent warning that updates may be missing until a fresh snapshot restores confidence. |
+| Reload | Request a fresh page and snapshot automatically. Block repeated attempts until 60 healthy seconds have elapsed. Preserve edits. |
+| Continue | Default for ordinary pages. Clear transient warnings after proven continuity. Keep warnings about skipped updates until reload. |
 
-Use these policies when delivery is uncertain. A confirmed sequence gap,
-failed update during live processing or replay, or future checksum mismatch means
-the affected stream is out of sync. Stop applying data and require a fresh
-snapshot even if Continue was selected. Reload may automate that step.
-Discard duplicate messages within the same stream generation before applying
-them, especially for plots that append points. A new generation requires
-a new baseline.
+Report disconnections immediately. Verified pages wait up to the configured
+grace period for the same stream and a matching sequence. A new generation,
+sequence gap or checksum mismatch requires a fresh snapshot. Skip failed
+updates only on unverified Continue pages and display a persistent warning.
 
 Bound the browser pause queue with a configurable limit. If it fills,
 stop consuming updates and require a reload. Never silently discard queued
@@ -82,7 +79,7 @@ heartbeats, pause, replay and a forced subscription replacement with
 Flask, FastAPI and Robyn.
 
 - [x] Force a slow-client disconnect and automatic reconnect. Show the interruption, including while paused, and exercise each policy.
-- [x] Fail an update live and during replay. Show the error and stop before the next update.
+- [x] Fail an update live and during replay. Check both strict stops and Continue warnings.
 - [x] Duplicate a plot event and confirm one point is appended. Skip a sequence and confirm processing stops.
 - [x] Exceed the pause limit and require a reload. Below the limit, replay every received update in order.
 - [x] Confirm idle heartbeats reach page code and a timeout marks the feed stale.

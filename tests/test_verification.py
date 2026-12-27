@@ -54,7 +54,9 @@ def test_reject_invalid_keys(ids):
 )
 def test_verify_complete_read_only_grids(opts):
     with pytest.raises(ValueError):
-        FrameComponent(pd.DataFrame({"id": [1]}), verify_key="id", **opts)
+        FrameComponent(
+            pd.DataFrame({"id": [1]}), name="Grid", verify_key="id", **opts
+        )
 
 
 @pytest.mark.parametrize(
@@ -84,3 +86,9 @@ def test_schedule_resets_both_counters(monkeypatch):
     now = 18
     assert both.due()
     assert [both.due() for _ in range(3)] == [False, False, True]
+
+
+@pytest.mark.parametrize("name", [0, 123, ""])
+def test_verified_grid_requires_explicit_name(name):
+    with pytest.raises(ValueError, match="string name"):
+        FrameComponent(pd.DataFrame({"id": [1]}), name=name, verify_key="id")

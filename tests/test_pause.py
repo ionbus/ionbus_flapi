@@ -61,7 +61,7 @@ const Plotly = {
     extendTraces(el, data) { seen.push((data.y || data.close)[0][0]); }
 };
 window.dataTable = [];
-const $ = () => ({
+let $ = () => ({
     on() {},
     jqxGrid() { seen.push(dataTable[0]?.id || "deleted"); },
     jqxTreeGrid(method, key, field, value) {
@@ -143,11 +143,11 @@ eventSource.onerror();
 assert.match(status(), /Disconnected.*1 queued/);
 eventSource.onopen();
 number(2);
-assert.match(status(), /Reconnected.*missing.*2 queued/);
+assert.match(status(), /Reconnected.*2 queued/);
 toggleStream();
 flush();
 assert.deepEqual(seen, [1,2]);
-assert.match(status(), /missing/);
+assert.doesNotMatch(status(), /missing/);
 eventSource.heartbeat({lastEventId:"new:0"});
 assert.match(status(), /restarted.*Frozen/);
 assert.ok(eventSource.closed);
@@ -183,12 +183,14 @@ if (elements.pauseStream.textContent === "Resume") toggleStream();
 flush();
 assert.deepEqual(seen, [1]);
 assert.match(status(), /failed.*Frozen/);
-"""
+""",
+        on_disconnect="freeze",
     )
 
 
 def test_async_plot_failure_stops_later_updates():
-    run_client("""
+    run_client(
+        """
 Plotly.extendTraces = () => Promise.reject(Error("cannot plot"));
 send({MessageType:"line_plot", PlotName:"plot",
       Points:[{name:"test", x:1, y:6}]});
@@ -197,7 +199,9 @@ setImmediate(() => {
     assert.deepEqual(seen, []);
     assert.match(status(), /failed.*Frozen/);
 });
-""")
+""",
+        on_disconnect="freeze",
+    )
 
 
 def test_bounded_pause_queue():
@@ -333,6 +337,9 @@ send({MessageType:"grid", GridName:"Table", UpdateId:"id",
       Rows:[{id:1, v:0}], Revision:99});
 assert.equal(dataTable[0].v, 10);
 eventSource.onerror();
+assert.match(status(), /Disconnected/);
+clock += 10000;
+watchdog();
 assert.ok(eventSource.closed);
 assert.match(status(), /Frozen.*last verified at revision 100/);
 """,
@@ -352,6 +359,144 @@ send({MessageType:"grid", GridName:"Table", UpdateId:"id",
         + """});
 assert.match(status(), /verified at revision 101/);
 assert.deepEqual(dataTable,[{id:2,v:20}]);
+""",
+        setup=setup,
+    )
+
+
+def test_custom_page_without_controls_or_jquery():
+    run_client(
+        """
+number(1);
+eventSource.onerror();
+eventSource.onopen();
+number(2);
+assert.deepEqual(seen, [1,2]);
+""",
+        setup="""$ = undefined; delete elements.pauseStream; delete elements.streamStatus;
+delete elements.reloadStream;
+""",
+    )
+
+
+@pytest.mark.parametrize("paused", [False, True])
+def test_continue_warns_and_processes_remaining_updates(paused):
+    run_client(
+        ("toggleStream();" if paused else "")
+        + """
+number(1);
+send({MessageType:"not_for_this_page"});
+send({MessageType:"div", DivId:"unknown"});
+send({MessageType:"line_plot",PlotName:"plot",Points:[
+    {name:"missing",x:1,y:8},{name:"test",x:1,y:9}]});
+number(2);
+if (elements.pauseStream.textContent === "Resume") toggleStream();
+flush();
+assert.deepEqual(seen,[1,9,2]);
+assert.match(status(),/Updates may be missing/);
+eventSource.onerror(); eventSource.onopen(); number(3);
+assert.match(status(),/Updates may be missing/);
+assert.ok(!eventSource.closed);
+"""
+    )
+
+
+def test_verified_reconnect_requires_continuity_and_ignores_old_checks():
+    run_client(
+        """
+eventSource.onerror();
+clock = 5000;
+eventSource.onopen();
+assert.match(status(), /Reconnecting/);
+eventSource.heartbeat({lastEventId:"abc:0"});
+assert.doesNotMatch(status(), /missing/);
+send({...flapiSnapshots[0], MessageType:"verify", Revision:99, Checksum:"stale"});
+send({...flapiSnapshots[0], MessageType:"verify"});
+assert.ok(!eventSource.closed);
+eventSource.onerror();
+eventSource.onopen();
+eventSource.heartbeat({lastEventId:"abc:3"});
+assert.match(status(), /Missing.*Frozen/);
+""",
+        setup=setup_grid(pd.DataFrame({"id": [1]})),
+    )
+
+
+def test_repeated_reconnects_do_not_extend_grace():
+    run_client(
+        """
+eventSource.onerror();
+clock=2000;
+eventSource.onopen();
+eventSource.onerror();
+clock=3000;
+watchdog();
+assert.ok(eventSource.closed);
+""",
+        on_disconnect="freeze",
+        reconnect_grace=3,
+    )
+
+
+def test_reload_rearms_only_after_continuous_delivery():
+    run_client(
+        """
+storage.set("flapi.reload:/test", "1");
+const beat = () => eventSource.heartbeat({lastEventId:"abc:0"});
+for (clock=0; clock<60000; clock+=1000) beat();
+assert.equal(storage.size,1);
+beat();
+assert.equal(storage.size,0);
+eventSource.onerror();
+assert.equal(reloads,1);
+""",
+        on_disconnect="reload",
+    )
+
+
+def test_verified_update_error_is_strict_without_grace():
+    run_client(
+        """
+send({MessageType:"div", DivId:"missing"});
+assert.ok(eventSource.closed);
+assert.match(status(),/Data out of sync/);
+""",
+        setup=setup_grid(pd.DataFrame({"id": [1]})),
+    )
+
+
+def test_throttled_plot_replay_stays_ordered():
+    # Simulate eleven minutes with timers deferred while a tab is hidden.
+    run_client("""
+const tick = n => send({MessageType:"line_plot",PlotName:"plot",
+                        Points:[{name:"test",x:clock,y:n}]});
+toggleStream();
+tick(1); tick(2);
+toggleStream();
+for (let i=3; i<=1322; i++) {
+    clock+=500;
+    tick(i);
+    if (clock % 60000 === 0) watchdog();
+}
+assert.ok(!eventSource.closed);
+flush();
+tick(1323);
+assert.deepEqual(seen,Array.from({length:1323},(_,i)=>i+1));
+assert.equal(status(),"Live");
+""")
+
+
+def test_verified_zero_grace_and_future_checkpoint():
+    setup = setup_grid(pd.DataFrame({"id": [1]}))
+    run_client(
+        "eventSource.onerror();assert.ok(eventSource.closed);",
+        setup=setup,
+        reconnect_grace=0,
+    )
+    run_client(
+        """
+send({...flapiSnapshots[0], MessageType:"verify", Revision:101});
+assert.match(status(), /Data out of sync/);
 """,
         setup=setup,
     )

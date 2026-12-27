@@ -46,7 +46,7 @@ class EventStreamTypes(IntEnum):
                 branch = "else if" if ret_str else "if"
                 ret_str += (
                     f'            {branch} (msg.MessageType == "{est.str()}") {{\n'
-                    f"                return update_{est.str()}(msg);\n"
+                    f"                return update_{est.str()}(msg, warn);\n"
                     f"            }}\n"
                 )
         return ret_str
@@ -105,7 +105,7 @@ _UPDATE_FUNCTIONS = {
             document.getElementById(msg.DivId).innerHTML = msg.Html;
         }
 """,
-    EventStreamTypes.LINE_PLOT: """        function update_line_plot(msg) {
+    EventStreamTypes.LINE_PLOT: """        function update_line_plot(msg, warn) {
             let graphDiv = document.getElementById(msg.PlotName);
             let graph = graphDiv.data;
             let points = msg.Points;
@@ -115,7 +115,12 @@ _UPDATE_FUNCTIONS = {
             for (let l = 0; l < points.length; l++) {
                 let point = points[l];
                 let trace = graph.findIndex(e => e.name == point.name);
-                if (trace < 0) throw new Error("Unknown plot trace");
+                if (trace < 0) {
+                    const error = new Error("Unknown plot trace: " + point.name);
+                    if (!warn) throw error;
+                    warn(error);
+                    continue;
+                }
                 let valIndex = traceList.findIndex(e => e == trace);
                 if (valIndex == -1) {
                     traceList.push(trace);
@@ -127,6 +132,7 @@ _UPDATE_FUNCTIONS = {
                     yVals[valIndex].push(point.y);
                 }
             }
+            if (!traceList.length) return;
             const updated = Plotly.extendTraces(graphDiv, {x:xVals, y:yVals}, traceList,
                                 msg.MaxPoints);
             let maxWidth = msg.MaxWidth || 500;
@@ -146,7 +152,7 @@ _UPDATE_FUNCTIONS = {
             return updated;
         }
 """,
-    EventStreamTypes.OHLC_PLOT: """        function update_ohlc_plot(msg) {
+    EventStreamTypes.OHLC_PLOT: """        function update_ohlc_plot(msg, warn) {
             let graphDiv = document.getElementById(msg.PlotName);
             let graph = graphDiv.data;
             let points = msg.Points;
@@ -155,7 +161,12 @@ _UPDATE_FUNCTIONS = {
             for (let l = 0; l < points.length; l++) {
                 let point = points[l];
                 let trace = graph.findIndex(e => e.name == point.name);
-                if (trace < 0) throw new Error("Unknown plot trace");
+                if (trace < 0) {
+                    const error = new Error("Unknown plot trace: " + point.name);
+                    if (!warn) throw error;
+                    warn(error);
+                    continue;
+                }
                 let valIndex = traceList.findIndex(e => e == trace);
                 if (valIndex == -1) {
                     traceList.push(trace);
@@ -173,6 +184,7 @@ _UPDATE_FUNCTIONS = {
                     closeVals[valIndex].push(point.close);
                 }
             }
+            if (!traceList.length) return;
             const updated = Plotly.extendTraces(graphDiv,{
                 x:xVals, open:openVals, high:highVals, low:lowVals, close:closeVals
             }, traceList, msg.MaxPoints);
@@ -234,11 +246,13 @@ class EventStream:
 
     def add_event(
         self,
-        event: dict[str, Any],
+        event: dict[str, Any] | str,
         idx: int,
         always_alive: bool = False,
     ) -> bool:
-        """Add an event to the queue. Returns False if stream is dead."""
+        """Queue a pre-encoded broadcast or a directly supplied event."""
+        if not isinstance(event, str):
+            event = json.dumps(event, allow_nan=False)
         with self._lock:
             if self.is_dead:
                 return False
@@ -270,7 +284,7 @@ class EventStream:
             self.event_queue.task_done()
             yield (
                 f"id: {self.unique_id}:{sequence}\n"
-                f"data: {json.dumps(event)}\n\n"
+                f"data: {event}\n\n"
             )
 
     def __eq__(self, other: object) -> bool:
@@ -325,6 +339,7 @@ class EventStreamManager:
         *,
         on_disconnect: str = "continue",
         stale_after: float = 10,
+        reconnect_grace: float | None = None,
         max_pending: int = 10000,
     ):
         """Create an EventStreamManager.
@@ -337,6 +352,9 @@ class EventStreamManager:
             include_pause: Include pause/resume button in HTML.
             on_disconnect: "continue", "freeze" or "reload".
             stale_after: Seconds of silence before reporting a stale feed.
+            reconnect_grace: Seconds to wait for proven continuity after a
+                disconnect. Defaults to stale_after for verified pages and
+                zero otherwise. Set zero for immediate policy enforcement.
             max_pending: Limit on queued browser updates during pause/replay.
         """
         if on_disconnect not in ("continue", "freeze", "reload"):
@@ -345,6 +363,11 @@ class EventStreamManager:
             raise ValueError("stale_after must exceed the 1 second heartbeat")
         if type(max_pending) is not int or max_pending < 1:
             raise ValueError("max_pending must be a positive integer")
+        if reconnect_grace is not None and (
+            not math.isfinite(reconnect_grace) or reconnect_grace < 0
+        ):
+            raise ValueError("reconnect_grace must be finite and nonnegative")
+        self.reconnect_grace = reconnect_grace
         self.on_disconnect = on_disconnect
         self.stale_after = stale_after
         self.max_pending = max_pending
@@ -541,6 +564,8 @@ class EventStreamManager:
         """
         if not isinstance(events, list):
             events = [events]
+        # Validate the entire batch before consuming any sequence numbers.
+        encoded = [json.dumps(event, allow_nan=False) for event in events]
         dead_streams: set[EventStream] = set()
         with self._lock:
             if ticker:
@@ -550,7 +575,7 @@ class EventStreamManager:
             else:
                 stream_collection = set(self.streams.values())
             for es in stream_collection:
-                for idx, event in enumerate(events):
+                for idx, event in enumerate(encoded):
                     if not es.add_event(event, idx):
                         dead_streams.add(es)
 
@@ -601,13 +626,17 @@ class EventStreamManager:
             "generation": query.get("id", [None])[0],
             "policy": self.on_disconnect,
             "timeout": self.stale_after * 1000,
+            "grace": (
+                None if self.reconnect_grace is None
+                else self.reconnect_grace * 1000
+            ),
             "limit": self.max_pending,
         }
         address = json.dumps(stream_address).replace("<", r"\u003c")
         settings = json.dumps(options).replace("<", r"\u003c")
         return f"""
             const eventSource = new EventSource({address});
-            function applyMessage(msg) {{
+            function applyMessage(msg, warn) {{
                 {EventStreamTypes.message_type_lines(self.modes)}
                 throw new Error("Unknown MessageType: " + msg.MessageType);
             }}

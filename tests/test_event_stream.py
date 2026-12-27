@@ -3,6 +3,7 @@
 import queue
 from unittest.mock import patch
 
+import pandas as pd
 import pytest
 
 from ionbus_flapi.event_stream import EventStreamManager
@@ -62,6 +63,8 @@ def test_slow_client_reconnect_gets_new_generation():
         {"on_disconnect": "unknown"},
         {"max_pending": 0},
         {"max_pending": 2.5},
+        {"reconnect_grace": -1},
+        {"reconnect_grace": float("nan")},
         {"stale_after": 1},
         {"stale_after": float("nan")},
     ],
@@ -69,3 +72,37 @@ def test_slow_client_reconnect_gets_new_generation():
 def test_invalid_options(options):
     with pytest.raises(ValueError):
         EventStreamManager("updates", **options)
+
+
+@pytest.mark.parametrize(
+    "bad, error",
+    [
+        (pd.Timestamp("2026-01-01"), TypeError),
+        (float("nan"), ValueError),
+        (float("inf"), ValueError),
+    ],
+)
+def test_invalid_batch_does_not_advance_stream(bad, error):
+    manager = EventStreamManager("updates")
+    stream = manager.streams[manager.create_stream("ticker")]
+    with pytest.raises(error):
+        manager.broadcast_event("ticker", [{"ok": 1}, {"bad": bad}])
+    assert stream.event_queue.empty()
+    manager.broadcast_event("ticker", {"ok": 2})
+    assert next(stream.stream()).endswith(':1\ndata: {"ok": 2}\n\n')
+
+
+def test_broadcast_freezes_payload_once_for_all_tabs():
+    manager = EventStreamManager("updates")
+    tabs = [
+        manager.streams[manager.create_stream("ticker")] for _ in range(3)
+    ]
+    event = {"price": 123}
+    with patch(
+        "ionbus_flapi.event_stream.json.dumps", return_value='{"price": 123}'
+    ) as encode:
+        manager.broadcast_event("ticker", event)
+        encode.assert_called_once_with(event, allow_nan=False)
+    event["price"] = 99
+    for tab in tabs:
+        assert '"price": 123' in next(tab.stream())

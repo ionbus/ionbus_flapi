@@ -413,6 +413,8 @@ class FrameComponent(BaseComponent):
         # Clean up frame values for JavaScript
         # Use applymap for pandas < 2.1, map for pandas >= 2.1
         if self.verify_key is not None:
+            if not isinstance(name, str) or not name:
+                raise ValueError("Verified grids require an explicit string name")
             if self.is_treegrid or self.editable:
                 raise ValueError("Verification requires a read-only flat grid")
             if type(self.revision) is not int or not (

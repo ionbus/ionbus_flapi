@@ -698,7 +698,9 @@ the display freezes and asks for a reload. Closing the tab loses the queue.
 
 ### Live feed reliability
 
-The status above the page stays visible even with `include_pause=False`.
+FlapiPage shows status below the title even with `include_pause=False`.
+Custom pages can use `esm.javascript(address)` without `esm.html()`.
+Include the controls to show warnings and offer manual reload.
 The default settings are shown below.
 
 ```python
@@ -707,6 +709,7 @@ clock = EventStreamManager(
     modes=EventStreamTypes.DIV,
     on_disconnect="continue",
     stale_after=10,
+    reconnect_grace=None,
     max_pending=10_000,
 )
 ```
@@ -719,20 +722,42 @@ stopped sending fresh prices.
 
 | `on_disconnect` | On connection loss or timeout |
 |---|---|
-| `"continue"` | Let EventSource reconnect. Keep a warning visible about possibly missed updates until the page reloads. |
+| `"continue"` | Reconnect and clear the connection warning once a heartbeat or update proves continuity. |
 | `"freeze"` | Close the stream and show a Reload button. |
-| `"reload"` | Attempt one automatic page reload per tab and URL. Freeze if the browser detected edits, cannot store the attempt or has already tried. The Reload button resets the guard. |
+| `"reload"` | Attempt one automatic reload per tab and URL. Detected edits or unavailable session storage block it. The guard resets after 60 seconds of healthy delivery or an explicit Reload. |
 
 Use `"freeze"` for pages with custom editors or unsaved application state.
 The reload guard observes input, change and grid edit events. It cannot
 detect changes made only in application code.
 
-Each data event has an SSE ID containing a subscription ID and sequence
-number. Duplicate deliveries are ignored. A gap, a replacement subscription
-or an error applying an update stops processing even in Continue mode.
-Reload requests a fresh initial page. It cannot reconstruct missing history.
-Publishers still supply ordinary message dictionaries. Sequence checks
-cover messages queued by Flapi and cannot detect publisher omissions.
+The page shows disconnections immediately. `reconnect_grace` controls how
+many seconds to wait for the same stream ID and a consecutive event or
+matching heartbeat. Opening a socket alone never extends the deadline.
+By default, verified pages wait `stale_after` seconds and other pages
+apply their policy immediately. Set zero for immediate handling.
+
+All pages ignore duplicate deliveries and stop on a new stream ID,
+sequence gap or queue overflow. On ordinary Continue pages, an update
+that fails during display or replay is logged and skipped. A persistent
+warning remains until reload. Verified pages and the stricter policies
+stop on application errors. Reload requests a fresh initial page and
+cannot reconstruct missing history.
+
+`broadcast_event` validates and encodes the full batch before queuing it.
+Nonfinite numbers and unsupported types raise in the publisher without
+consuming sequence numbers. Use `frame_records` for pandas missing values
+and timestamps. A sequence check cannot detect an update omitted by the
+publisher.
+
+#### Several live tabs
+
+Each live page uses one long-lived EventSource connection. Over HTTP/1.1,
+browsers commonly limit connections to six across tabs on the same origin.
+Additional streams and ordinary page requests can wait for a free slot.
+Use HTTPS with HTTP/2 on the browser-facing side of Caddy or Nginx for
+many live tabs. The proxy can still use HTTP/1.1 upstream. Disable response
+buffering for streaming routes and size backend workers for concurrent
+streams. See [MDN on EventSource limits](https://developer.mozilla.org/en-US/docs/Web/API/EventSource).
 
 ### Optional live table verification
 
@@ -797,8 +822,10 @@ if checks.due(idle=True):
 
 Checks run in replay order and cover every underlying row, even when
 filtered out. A gap in table revisions or a mismatch stops the stream.
-Pages with verified tables also freeze on disconnect by default. The
-status shows the last successful check. Reload to get a fresh snapshot.
+Verified pages require a stable, explicit string grid name matching
+`GridName`. After a brief interruption the next checkpoint confirms the
+table. If the reconnect deadline expires, even Continue freezes a verified
+page. The status shows the last successful check. Reload for a fresh snapshot.
 
 Use unique string column names and JSON scalar values. `frame_records`
 converts missing values to null and datetimes to UTC ISO strings (naive

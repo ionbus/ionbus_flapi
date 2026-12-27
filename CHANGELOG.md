@@ -10,15 +10,29 @@
 
 - Live pages show connection status and a Reload button on interruptions.
   Stream managers support `on_disconnect`, `stale_after` and `max_pending`.
-  Duplicate events are ignored. Sequence gaps, new stream IDs, failed
-  updates and queue overflow stop playback until a fresh page loads.
+  Duplicate events are ignored. Sequence gaps, new stream IDs and queue
+  overflow stop playback until a fresh page loads.
 
 - [Live plots](examples/README.md#live-plots) demonstrate rolling price
   lines and candlesticks. Plot messages accept an optional `MaxPoints`.
 - [Live tree grids](examples/README.md#live-tree-grid) use
   `EventStreamTypes.TREE_GRID` to update existing cells by row key.
 
+### Fixed
+
+- Custom stream clients work without HTML controls. Older verification
+  checkpoints already covered by the snapshot are ignored.
+- A brief disconnect can recover within `reconnect_grace` when stream ID
+  and sequence agree. Automatic reload rearms after 60 healthy seconds.
+
 ### Changed
+
+- `broadcast_event` now raises on invalid JSON including NaN in the
+  publisher before enqueuing any part of the batch. Use `frame_records`
+  to normalize DataFrame values.
+- Ordinary Continue pages warn and skip failed updates. Verified pages
+  and stricter policies stop on errors. Verified grids require an explicit
+  string name. The stream controls now appear below the page title.
 
 - Pause now buffers incoming stream messages in the browser. Resume replays
   every queued update in order across plots, grids, trees and text displays.

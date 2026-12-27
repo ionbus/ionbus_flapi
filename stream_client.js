@@ -42,12 +42,19 @@ function watchStream(source, apply, options) {
     const reload = document.getElementById("reloadStream");
     const pending = [];
     const tables = new Map();
+    const snapshots = window.flapiSnapshots || [];
+    const strict = options.policy !== "continue" || snapshots.length > 0;
+    const grace = options.grace ?? (snapshots.length ? options.timeout : 0);
     let head = 0;
     let received = 0;
     let generation = options.generation;
     let lastContact = Date.now();
     let connection = "Connecting";
+    let disconnectedAt = null;
+    let healthySince = null;
+    let missedUpdate = false;
     let uncertain = false;
+    let reloadGuardCleared = false;
     let paused = false;
     let stopped = false;
     let busy = false;
@@ -57,8 +64,9 @@ function watchStream(source, apply, options) {
     function show() {
         const count = pending.length - head;
         const parts = [connection];
+        const warning = uncertain || missedUpdate;
         if (!stopped) {
-            if (uncertain) parts.push("Updates may be missing");
+            if (warning) parts.push("Updates may be missing");
             if (paused) parts.push("Paused · " + count + " queued");
             else if (count) parts.push("Catching up · " + count + " left");
         }
@@ -68,19 +76,22 @@ function watchStream(source, apply, options) {
                 parts.push(name + label + table.verified);
             }
         }
-        status.textContent = parts.join(" · ");
-        status.style.fontWeight = stopped || uncertain ? "bold" : "";
-        reload.hidden = !stopped && !uncertain;
+        if (status) {
+            status.textContent = parts.join(" · ");
+            status.style.fontWeight = stopped || warning ? "bold" : "";
+        }
+        if (reload) reload.hidden = !stopped && !warning;
     }
 
-    // A fresh page may fail to connect too. Allow one automatic attempt
-    // per tab and URL until the user explicitly requests another reload.
+    // Suppress repeat attempts until 60 seconds of continuous delivery.
     const key = "flapi.reload:" + location.pathname + location.search;
     const markEdited = () => { edited = true; };
     document.addEventListener("input", markEdited, true);
     document.addEventListener("change", markEdited, true);
-    $(document).on("cellbeginedit cellvaluechanged", markEdited);
-    reload.onclick = () => {
+    if (typeof $ === "function") {
+        $(document).on("cellbeginedit cellvaluechanged", markEdited);
+    }
+    if (reload) reload.onclick = () => {
         if (edited && !window.confirm("Discard edits and reload?")) return;
         try { sessionStorage.removeItem(key); } catch (_) {}
         location.reload();
@@ -106,26 +117,38 @@ function watchStream(source, apply, options) {
         location.reload();
     }
 
-    function interrupted(reason) {
+    function expired(now) {
+        return disconnectedAt !== null && now - disconnectedAt >= grace;
+    }
+
+    function interrupted(reason, timedOut) {
         if (stopped) return;
-        if (options.policy !== "continue" || tables.size) return freeze(reason);
+        healthySince = null;
         uncertain = true;
         connection = reason;
+        if (strict && timedOut) {
+            return freeze(reason);
+        }
         show();
     }
 
     const watchdog = setInterval(() => {
-        if (Date.now() - lastContact >= options.timeout &&
-            connection !== "Disconnected") {
-            interrupted("Feed stale");
+        const now = Date.now();
+        if (disconnectedAt !== null) {
+            if (expired(now)) interrupted("Disconnected", true);
+        } else if (now - lastContact >= options.timeout) {
+            interrupted("Feed stale", true);
         }
     }, 1000);
 
-    source.onerror = () => interrupted("Disconnected");
+    source.onerror = () => {
+        if (disconnectedAt === null) disconnectedAt = Date.now();
+        interrupted("Disconnected", expired(Date.now()));
+    };
     source.onopen = () => {
         if (stopped) return;
-        lastContact = Date.now();
-        connection = uncertain ? "Reconnected" : "Live";
+        // HTTP headers alone cannot establish continuity or extend grace.
+        connection = uncertain ? "Reconnecting" : "Live";
         show();
     };
 
@@ -149,9 +172,24 @@ function watchStream(source, apply, options) {
             freeze("Missing stream update");
             return false;
         }
+        const now = Date.now();
+        if (strict && expired(now)) {
+            freeze("Reconnect timed out");
+            return false;
+        }
         received = seq;
-        lastContact = Date.now();
+        if (now - lastContact >= options.timeout) healthySince = null;
+        lastContact = now;
+        disconnectedAt = null;
         connection = uncertain ? "Reconnected" : "Live";
+        uncertain = false;
+        if (healthySince === null) healthySince = now;
+        if (options.policy === "reload" && !reloadGuardCleared &&
+            now - healthySince >= 60000 && !paused && !busy &&
+            pending.length === head) {
+            try { sessionStorage.removeItem(key); } catch (_) {}
+            reloadGuardCleared = true;
+        }
         return true;
     }
 
@@ -165,19 +203,25 @@ function watchStream(source, apply, options) {
             new Date().toLocaleTimeString() + ")";
     }
 
+    function warn(error) {
+        console.warn("Skipped stream update", error);
+        missedUpdate = true;
+    }
+
     function processMessage(msg) {
         const table = tables.get(msg.GridName);
         const checkOnly = msg.MessageType === "verify";
         const checkpoint = "Checksum" in msg || "RowCount" in msg;
         if (!table) {
             if (checkOnly || "Checksum" in msg) throw new Error("Missing verified grid");
-            return apply(msg);
+            return apply(msg, strict ? null : warn);
         }
         if (!Number.isSafeInteger(msg.Revision) || msg.Revision < 0) {
             throw new Error("Invalid revision");
         }
         if (checkOnly) {
-            if (msg.Revision !== table.Revision) throw new Error("Wrong revision");
+            if (msg.Revision < table.Revision) return;
+            if (msg.Revision > table.Revision) throw new Error("Wrong revision");
         } else {
             if (msg.MessageType !== "grid" || msg.UpdateId !== table.UpdateId) {
                 throw new Error("Wrong grid key or event type");
@@ -192,7 +236,7 @@ function watchStream(source, apply, options) {
     }
 
     try {
-        for (const snapshot of window.flapiSnapshots || []) {
+        for (const snapshot of snapshots) {
             if (tables.has(snapshot.GridName)) throw new Error("Duplicate grid");
             const table = {...snapshot};
             verify(table, snapshot);
@@ -204,23 +248,26 @@ function watchStream(source, apply, options) {
         return;
     }
 
-    // Serialize async plot updates too. A rejected update must stop the
-    // queue before a subsequent event can overwrite the evidence.
+    // Await plot updates so live and replay errors use the same policy.
     async function drain() {
         if (busy || paused || stopped) return;
         busy = true;
         const deadline = performance.now() + 8;
-        try {
-            while (!paused && !stopped && head < pending.length) {
-                const data = pending[head];
-                pending[head++] = null;
+        while (!paused && !stopped && head < pending.length) {
+            const data = pending[head];
+            pending[head++] = null;
+            try {
                 const result = processMessage(JSON.parse(data));
                 if (result && typeof result.then === "function") await result;
-                if (performance.now() >= deadline) break;
+            } catch (error) {
+                if (!strict) {
+                    warn(error);
+                } else {
+                    console.error("Stream update failed", error);
+                    freeze(tables.size ? "Data out of sync · Update failed" : "Update failed");
+                }
             }
-        } catch (error) {
-            console.error("Stream update failed", error);
-            freeze(tables.size ? "Data out of sync · Update failed" : "Update failed");
+            if (performance.now() >= deadline) break;
         }
         busy = false;
         if (head === pending.length || head >= 1024) {

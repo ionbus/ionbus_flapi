@@ -481,7 +481,9 @@ during a pause and replays them in order on resume. The queue lasts only
 for the current page and does not recover network gaps. Configure
 `max_pending` (10,000 events per tab), `stale_after` (10 seconds) and
 `on_disconnect` (`"continue"`, `"freeze"` or `"reload"`) on the manager.
-Choose `"freeze"` for critical displays and unsaved edits. See
+Choose `"freeze"` for critical displays and unsaved edits. For immediate
+freezing, also set `reconnect_grace=0`. Validate publisher inputs before
+broadcasting. Invalid JSON raises before delivery. See
 [live feed reliability](readme.md#live-feed-reliability).
 
 For a complete, read-only flat table, use `FrameComponent(verify_key=...,
