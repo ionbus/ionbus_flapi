@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
-from ionbus_flapi.errors import NoContextError
+from ionbus_flapi import request
 from ionbus_flapi.request import (
     HTTPRequest,
     RequestProvider,
@@ -97,3 +99,19 @@ class TestHTTPRequestGetattr:
 
         with pytest.raises(AttributeError):
             _ = req.undefined_attribute
+
+
+def test_cookie_attributes(monkeypatch):
+
+    req = SimpleNamespace(_new_cookies={})
+    monkeypatch.setattr(request, "get_request_context", lambda: req)
+    request.set_cookie(
+        "session", "abc", httponly=True, secure=True, max_age=None
+    )
+    value = req._new_cookies["session"]
+    assert "HttpOnly" in value and "SameSite=Lax" in value
+    assert "Secure" in value and "Max-Age" not in value
+    request.set_cookie("choice", "123", max_age=0, samesite="strict")
+    assert "Max-Age=0" in req._new_cookies["choice"]
+    with pytest.raises(ValueError):
+        request.set_cookie("key", "123", samesite="none")

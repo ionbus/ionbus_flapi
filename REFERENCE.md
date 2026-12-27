@@ -429,7 +429,15 @@ Register a GET endpoint that accepts zero-based `offset`, `limit`, `sort`,
 Return JSON like `{"total":1,"rows":[{"OrderId":1,"Desk":"East","Shares":27}]}`.
 Count all authorized matches and return only the requested slice. Validate
 parameters and add a unique tie-breaker. Changing a selection starts at
-offset zero. Late responses cannot overwrite a newer page.
+offset zero. Late responses cannot overwrite a newer page. After 15 seconds
+the page request times out and Retry becomes available. For mutable data,
+read the count and page within one database snapshot. Pin the same revision
+across requests if page boundaries and exports must agree as data changes.
+
+Pass through layout and interaction options such as `grid_height`,
+`grid_width`, `selection_mode`, `two_axis_scroll`, `row_hook` and
+`column_hooks`. Client-side sorting, filtering, editing and downloads
+would only operate on one page and are disabled.
 
 For large exports, configure `exports` to link directly to server routes.
 Each receives the filters and sort without the page bounds. Apply the same
@@ -440,6 +448,34 @@ CSV incrementally and spools write-only Excel workbooks to temporary disk,
 repeating the header every 1,048,575 data rows. Budget disk space for the
 workbook and database sort. The existing browser downloads still build
 files in memory.
+
+Use the same export helpers for your own queries.
+
+```python
+from ionbus_flapi import StreamDownloadResponse, csv_chunks, xlsx_chunks
+
+def export(rows, excel=False):
+    header = ["Symbol", "Shares"]
+    if excel:
+        return StreamDownloadResponse(
+            xlsx_chunks(header, rows), "orders.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+    return StreamDownloadResponse(
+        csv_chunks(header, rows), "orders.csv", "text/csv; charset=utf-8"
+    )
+```
+
+`csv_chunks` includes a UTF-8 BOM and prefixes formula-like text with an
+apostrophe. Numeric values remain numeric. `xlsx_chunks` writes text as
+literal strings, including headers. For a custom openpyxl workbook use
+`append_xlsx_row(sheet, values)` for each header and data row.
+Excel requires openpyxl and finishes building the file before transmitting
+the first byte. Allow space for temporary sheet XML and the final workbook.
+A killed process can leave temporary files. An interrupted CSV can look
+complete. Check the expected count before relying on an export.
+On Robyn, disconnecting a client can delay generator cleanup. Avoid
+relying on prompt cancellation to release a shared resource.
 
 ### Forms
 
@@ -540,10 +576,19 @@ def my_endpoint():
 Set cookies for persistence:
 
 ```python
+from secrets import token_urlsafe
 from ionbus_flapi import set_cookie
 
 set_cookie("my_preference", "value")
+set_cookie("demo_id", token_urlsafe(32), max_age=None, httponly=True,
+           secure=True, samesite="Lax")  # HTTPS
 ```
+
+`max_age` is in seconds and defaults to ten years. Pass `None` for a
+session cookie or zero to clear one. SameSite defaults to Lax. Passing
+the string `"None"` requires Secure. HttpOnly excludes JavaScript access.
+Cookies are shared across ports on a host. Use separate hosts for services
+with different trust levels.
 
 ## Themes
 
@@ -652,7 +697,7 @@ anonymous sessions for simulated data.
 ```python
 from ionbus_flapi import JobStore, register_shutdown_callback
 
-store = JobStore(workers=2, capacity=100, ttl=600)
+store = JobStore(workers=2, capacity=100, ttl=600, per_owner=10)
 register_shutdown_callback(store.shutdown)
 
 def run(progress):
@@ -672,11 +717,15 @@ and message. Return a small result or a reference. Keep the result private
 until the download handler checks ownership. `get` returns a `Job` with
 `id`, `state`, `percent`, `message` and `result`, or `None` for missing,
 expired or inaccessible IDs. States are `queued`, `running`, `complete`
-and `failed`. Exceptions are logged on the server.
+and `failed`. Raise `JobError` only with a message safe for the owner.
+Other ordinary exceptions are logged and shown as “Job failed”.
 
-Capacity includes retained results. A full store raises `RuntimeError`.
+Capacity and the optional `per_owner` limit include retained results.
+Full or shutting-down stores raise `JobUnavailable`, a `RuntimeError` subclass.
 The lifetime in seconds starts at completion or failure. Lookup and
-submission remove expired entries. Shutdown waits for submitted tasks.
+submission remove expired entries. Shutdown cancels queued work. Running jobs
+should call `progress` regularly and let its shutdown exception propagate.
+Shutdown still waits for work that blocks or never calls back.
 Jobs live in one process. Multi-worker hosting and recovery after restart
 require a shared job backend.
 
@@ -972,7 +1021,16 @@ List parents before children. Use unique stable keys. New keys insert
 rows, a changed parent moves a row, and omitted keys delete rows. An
 empty list clears the tree. Rebinding restores expansion and selection
 for surviving keys. A removed row stays unselected if it later returns.
-Use cell updates between structural changes to reduce traffic.
+Use consistently typed string or safe integer keys. Parent references
+must match the key type. Use cell updates between structural changes to
+reduce traffic. Publish full snapshots periodically or on subscription
+to repair missed changes in continue mode. Choose `on_disconnect="reload"`
+when stale structure is unacceptable.
+
+Each snapshot rebinds the entire tree. Pausing retains every received
+snapshot and replay applies them in order. The queue limit counts messages,
+so budget for the full size of every snapshot and tune `max_pending`
+for your tree. Test rendering cost before increasing frequency.
 Try [Live account transfers](examples/README.md#dynamic-tree).
 
 ## URL Utilities

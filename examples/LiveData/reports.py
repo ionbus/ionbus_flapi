@@ -10,7 +10,9 @@ from ionbus_flapi import (
     DownloadResponse,
     FlapiPage,
     HtmlComponent,
+    JobError,
     JobStore,
+    JobUnavailable,
     get_request_context,
     prepare_route,
     register_api_endpoint,
@@ -28,7 +30,7 @@ def report(progress, fail=False):
     for batch in range(1, 11):
         time.sleep(1)
         if fail and batch == 4:
-            raise ValueError("Simulated missing input")
+            raise JobError("Report failed. Simulated input is missing.")
         rows.append(f"{batch},{batch * 100}")
         progress(batch * 10, f"Processed batch {batch} of 10")
     return ("\r\n".join(rows) + "\r\n").encode()
@@ -44,11 +46,17 @@ def owner():
 
 def reports():
     if not owner():
-        set_cookie(COOKIE, secrets.token_urlsafe(32))
+        set_cookie(
+            COOKIE,
+            secrets.token_urlsafe(32),
+            max_age=None,
+            httponly=True,
+            samesite="Lax",
+            secure=get_request_context().base_url.startswith("https://"),
+        )
     return FlapiPage(
         title="Background report",
-        objects=[
-            HtmlComponent(f"""
+        objects=[HtmlComponent(f"""
         <p>Run a ten-second report. Bookmark its progress page or open
         details in another tab. Results expire ten minutes after completion.</p>
         <label><input id="fail" type="checkbox">Simulate a failure</label>
@@ -74,8 +82,7 @@ def reports():
             }}
             this.disabled = false;
         }};
-        </script>""")
-        ],
+        </script>""")],
     )
 
 
@@ -94,8 +101,7 @@ def tracking(job, details=False):
     )
     return FlapiPage(
         title="Report " + ("details" if details else "progress"),
-        objects=[
-            HtmlComponent(f"""
+        objects=[HtmlComponent(f"""
         {extra}
         <progress max="100" id="percent"></progress>
         <p id="notice" role="status"></p>
@@ -106,7 +112,7 @@ def tracking(job, details=False):
             const notice = document.querySelector("#notice");
             try {{
                 const response = await fetch("{url("report_status")}?id={job.id}",
-                    {{cache:"no-store"}});
+                    {{cache:"no-store", signal: AbortSignal.timeout(15000)}});
                 const status = await response.json();
                 if (!status.state) throw Error();
                 notice.textContent = status.message;
@@ -120,13 +126,12 @@ def tracking(job, details=False):
             setTimeout(pollReport, 750);
         }}
         pollReport();
-        </script>""")
-        ],
+        </script>""")],
     )
 
 
 def register():
-    store = JobStore()
+    store = JobStore(per_owner=10)
     register_shutdown_callback(store.shutdown)
 
     def lookup():
@@ -144,8 +149,8 @@ def register():
                     owner(), lambda update: report(update, fail)
                 )
             }
-        except RuntimeError:
-            return {"message": "Report queue full. Try again later."}
+        except JobUnavailable as error:
+            return {"message": str(error)}
 
     def status():
         job = lookup()

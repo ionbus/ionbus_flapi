@@ -30,7 +30,7 @@ from ionbus_flapi.routing import (
     prepare_url,
     register_endpoint_page,
 )
-from ionbus_flapi.shutdown import shutdown_endpoint
+from ionbus_flapi.shutdown import begin_shutdown, shutdown_endpoint
 from ionbus_utils.logging_utils import logger
 
 if TYPE_CHECKING:
@@ -227,8 +227,6 @@ class RobynFlapiApp(FlapiApp):
         from robyn import Robyn
         from robyn.argument_parser import Config
 
-        from ionbus_flapi.shutdown import begin_shutdown
-
         super().__init__()
         config = Config()
         config.processes = config.workers = 1
@@ -262,7 +260,6 @@ class RobynFlapiApp(FlapiApp):
         from robyn import HttpMethod
 
         from ionbus_flapi.response import wrap_robyn_func
-        from ionbus_flapi.shutdown import begin_shutdown
 
         super().serve()
         self.app.serve_directory(
@@ -566,4 +563,7 @@ def serve() -> None:
             "A FlapiApp must be initialized via initialize() before using."
         )
     _register_core_routes()
-    _flapi_app.serve()
+    try:
+        _flapi_app.serve()
+    finally:
+        begin_shutdown()

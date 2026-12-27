@@ -21,9 +21,8 @@ from ionbus_flapi import (
 )
 
 
-def load(directory: Path, today: date):
+def load(directory: Path, today: date) -> tuple[pd.DataFrame, str]:
     day = today - timedelta(days=max(0, today.weekday() - 4))
-    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = directory / "opening.pkl.gz"
     try:
         frame = pd.read_pickle(path, compression="gzip")
@@ -52,21 +51,38 @@ def load(directory: Path, today: date):
     frame.attrs.update(
         date=day, loaded=datetime.now().isoformat(timespec="seconds")
     )
-    with NamedTemporaryFile(dir=directory, delete=False) as temp:
+    try:
+        save(directory, path, frame)
+    except OSError:
+        logging.getLogger(__name__).warning("Cache not saved", exc_info=True)
+        return frame, "Fresh load · cache not saved"
+    return frame, "Fresh load"
+
+
+def save(directory: Path, path: Path, frame: pd.DataFrame) -> None:
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    for stale in directory.glob("opening-*.tmp"):
+        try:
+            if stale.stat().st_mtime < time.time() - 86400:
+                stale.unlink(missing_ok=True)
+        except OSError:
+            logging.getLogger(__name__).warning("Could not remove %s", stale)
+    with NamedTemporaryFile(
+        dir=directory, prefix="opening-", suffix=".tmp", delete=False
+    ) as temp:
         staging = Path(temp.name)
     try:
         frame.to_pickle(staging, compression="gzip")
         staging.replace(path)
     finally:
         staging.unlink(missing_ok=True)
-    return frame, "Fresh load"
 
 
-def register():
+def register() -> None:
     directory = Path(
         get_config(
             "example_cache_dir",
-            str(Path.home() / ".ionbus-flapi" / "example"),
+            ".flapi-cache",
         )
     )
     pool = ThreadPoolExecutor(max_workers=1)

@@ -665,6 +665,14 @@ assert.equal(rows[0].expanded,true);
 assert.throws(()=>handlers.flapiSnapshot([{id:"a",parent:"x"}],"id"));
 assert.throws(()=>handlers.flapiSnapshot([{id:"a"},{id:"a"}],"id"));
 assert.equal(rows.length,3);
+assert.throws(()=>handlers.flapiSnapshot([{id:1},{id:2,parent:"1"}],"id"));
+handlers.flapiSnapshot([{id:1},{id:2,parent:1}],"id");
+assert.equal(rows[1].parent,1);
+handlers.flapiSnapshot([],"id");
+assert.deepEqual(rows,[]);
+delete handlers.flapiSnapshot;
+assert.throws(()=>applyMessage({MessageType:"tree_grid",Snapshot:true,
+  GridName:"Missing"}),/Unknown tree grid/);
 """,
         setup=setup + grid.get_document_ready_js(),
     )

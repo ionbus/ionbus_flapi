@@ -68,7 +68,8 @@ from ionbus_flapi.event_stream import (
     EventStreamManager,
     EventStreamTypes,
 )
-from ionbus_flapi.jobs import Job, JobStore
+from ionbus_flapi.spreadsheet import append_xlsx_row, csv_chunks, xlsx_chunks
+from ionbus_flapi.jobs import Job, JobError, JobStore, JobUnavailable
 from ionbus_flapi.verification import (
     FrameVerification,
     frame_checksum,
@@ -123,6 +124,9 @@ __all__ = [
     "BaseEndpointResponse",
     "DownloadResponse",
     "StreamDownloadResponse",
+    "csv_chunks",
+    "xlsx_chunks",
+    "append_xlsx_row",
     "EventStreamResponse",
     "RedirectResponse",
     "require_json_post",
@@ -147,6 +151,8 @@ __all__ = [
     "EventStreamTypes",
     "Job",
     "JobStore",
+    "JobError",
+    "JobUnavailable",
     "FrameVerification",
     "frame_checksum",
     "frame_records",

@@ -1,5 +1,6 @@
 """Download configuration, browser-generated files and full server report."""
 
+import asyncio
 import csv
 import datetime as dt
 import shutil
@@ -10,7 +11,11 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from ionbus_flapi import DownloadResponse, FrameComponent
+from ionbus_flapi import (
+    DownloadResponse,
+    FrameComponent,
+    StreamDownloadResponse,
+)
 from ionbus_flapi.examples.Grids import endpoints
 from ionbus_flapi.examples.Grids.downloads import full_report
 
@@ -192,7 +197,9 @@ def test_robyn_download_response():
 def test_full_report_registration(monkeypatch, available):
     monkeypatch.chdir(ROOT / "examples")
     monkeypatch.setattr(endpoints, "find_spec", lambda name: available)
-    monkeypatch.setattr(endpoints.InMemoryCache, "put_many", lambda *args: None)
+    monkeypatch.setattr(
+        endpoints.InMemoryCache, "put_many", lambda *args: None
+    )
     registered = set()
 
     def register(group, name, *args, **kwargs):
@@ -205,3 +212,49 @@ def test_full_report_registration(monkeypatch, available):
     assert {"PagedOrders", "OrderPage", "OrdersCSV"} <= registered
     assert ("OrdersExcel" in registered) is available
     assert ("FullReport" in registered) is available
+
+
+@pytest.mark.parametrize("backend", ["fastapi", "flask", "robyn"])
+@pytest.mark.parametrize("disconnect", [True, False])
+def test_binary_stream_lifetime(backend, disconnect):
+
+    pytest.importorskip(backend)
+    closed = []
+
+    def source():
+        try:
+            yield b"one"
+            yield b"two"
+        finally:
+            closed.append(True)
+
+    response = StreamDownloadResponse(source(), "data.bin")
+    transport = getattr(response, "get_" + backend)()
+    assert transport.headers.get("Content-Disposition").endswith("data.bin")
+    assert transport.headers.get("Cache-Control") == "private, no-store"
+    received = []
+    if backend == "fastapi":
+
+        async def send(event):
+            if event.get("body"):
+                received.append(event["body"])
+                if disconnect:
+                    raise OSError("peer closed")
+
+        if disconnect:
+            with pytest.raises(OSError):
+                asyncio.run(transport.stream_response(send))
+        else:
+            asyncio.run(transport.stream_response(send))
+    else:
+        body = transport.content if backend == "robyn" else transport.response
+        received.append(next(body))
+        if disconnect:
+            if backend == "flask":
+                transport.close()
+            else:
+                body.close()
+        else:
+            received.extend(body)
+    assert received == ([b"one"] if disconnect else [b"one", b"two"])
+    assert closed == [True]

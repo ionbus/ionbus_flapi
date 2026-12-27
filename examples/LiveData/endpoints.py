@@ -71,6 +71,10 @@ _stock_prices = {
 }
 
 
+_transfer_lock = threading.Lock()
+_last_transfer = None
+
+
 def _on_subscribe(tickers) -> None:
     """Called when new tickers are subscribed."""
     logger.info(f"LiveData: Subscribed to {list(tickers)}")
@@ -94,8 +98,9 @@ def _cleanup() -> None:
 
 def _data_generation_thread(pnl: VerifiedPnL, dashboard: Dashboard) -> None:
     """Background thread that generates live price updates."""
+    global _last_transfer  # noqa: PLW0603
     bar: list[float] = []
-    tree_tick = 0
+    tree_tick = 1
     while not is_shutting_down():
         channels = _esm.get_subscribed_tickers() if _esm else []
         if _esm is None or not channels:
@@ -153,13 +158,20 @@ def _data_generation_thread(pnl: VerifiedPnL, dashboard: Dashboard) -> None:
             bar.clear()
         if "transfers" in channels:
             if tree_tick % 8 == 0:
-                _esm.broadcast_event("transfers", {
-                    "MessageType": "tree_grid",
-                    "GridName": "Transfers",
-                    "UpdateId": "id",
-                    "Snapshot": True,
-                    "Rows": transfer_rows(_stock_prices, tree_tick // 8),
-                })
+                with _transfer_lock:
+                    _last_transfer = transfer_rows(
+                        _stock_prices, tree_tick // 8
+                    )
+                    _esm.broadcast_event(
+                        "transfers",
+                        {
+                            "MessageType": "tree_grid",
+                            "GridName": "Transfers",
+                            "UpdateId": "id",
+                            "Snapshot": True,
+                            "Rows": _last_transfer,
+                        },
+                    )
             tree_tick += 1
         if "positions" in channels:
             _esm.broadcast_event("positions", _tree_update(_stock_prices))
@@ -622,16 +634,24 @@ def transfer_rows(prices, step):
         value = round(prices["AAPL"] * 10, 2)
         account = next(row for row in rows if row["id"] == destination)
         account["Value"] = round(account["Value"] + value, 2)
-        rows.append({
-            "id": "Lot42",
-            "parent": destination,
-            "Holding": "Lot 42 • AAPL (10 shares)",
-            "Value": value,
-        })
+        rows.append(
+            {
+                "id": "Lot42",
+                "parent": destination,
+                "Holding": "Lot 42 • AAPL (10 shares)",
+                "Value": value,
+            }
+        )
     return rows
 
 
-def dynamic_tree():
+def dynamic_tree() -> str:
+    with _transfer_lock:
+        rows = _last_transfer or transfer_rows(_stock_prices.copy(), 0)
+        return str(_transfer_page(rows))
+
+
+def _transfer_page(rows: list[dict]) -> FlapiPage:
     return FlapiPage(
         title="Live account transfers",
         stream=(_esm, "transfers"),
@@ -640,10 +660,10 @@ def dynamic_tree():
                 "<p>Expand both accounts. Every four seconds Lot 42 "
                 "moves from Growth to Income, leaves, then returns. "
                 "Select it to follow the move. Removal clears selection. "
-                "Pause for a full cycle and resume to replay the transfers.</p>"
+                "Resume applies queued changes too fast to see each move.</p>"
             ),
             FrameComponent(
-                pd.DataFrame(transfer_rows(_stock_prices.copy(), 2)),
+                pd.DataFrame(rows),
                 name="Transfers",
                 treegrid_key="id",
                 treegrid_parent="parent",

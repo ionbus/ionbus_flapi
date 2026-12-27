@@ -12,8 +12,10 @@ from ionbus_flapi import (
     FlapiPage,
     FrameComponent,
     HtmlComponent,
+    append_xlsx_row,
     prepare_route,
 )
+from ionbus_flapi.spreadsheet import write_only_workbook
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -79,11 +81,11 @@ def downloads() -> FlapiPage:
 
 def full_report() -> DownloadResponse:
     """Rebuild the authorized dataset independently of browser parameters."""
-    from openpyxl import Workbook  # noqa: PLC0415 - optional example
+    with write_only_workbook() as workbook:
+        return _build_report(workbook)
 
-    # All synthetic orders are public. Apply real access rules here before
-    # querying either the orders or the fills for the current user.
-    workbook = Workbook(write_only=True)
+
+def _build_report(workbook) -> DownloadResponse:
     summary = workbook.create_sheet("Orders")
     detail = workbook.create_sheet("Fills")
     for sheet in (summary, detail):
@@ -91,13 +93,15 @@ def full_report() -> DownloadResponse:
         sheet.column_dimensions["B"].width = 18
         sheet.column_dimensions["E"].width = 18
     frame = orders()
-    summary.append(list(frame.columns))
-    detail.append(["Order", "Fill", "Shares"])
+    append_xlsx_row(summary, list(frame.columns))
+    append_xlsx_row(detail, ["Order", "Fill", "Shares"])
     for row in frame.itertuples(index=False):
-        summary.append(list(row))
+        append_xlsx_row(summary, list(row))
         first = row.Shares // 2
-        detail.append([row.Order, f"{row.Order}-A", first])
-        detail.append([row.Order, f"{row.Order}-B", row.Shares - first])
+        append_xlsx_row(detail, [row.Order, f"{row.Order}-A", first])
+        append_xlsx_row(
+            detail, [row.Order, f"{row.Order}-B", row.Shares - first]
+        )
     output = BytesIO()
     workbook.save(output)
     return DownloadResponse(output.getvalue(), "orders-and-fills.xlsx", XLSX)

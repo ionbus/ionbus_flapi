@@ -928,17 +928,18 @@ class FrameComponent(BaseComponent):
                 if (key !== "{self.treegrid_key}" || !Array.isArray(rows)) {{
                     throw Error("Invalid tree snapshot");
                 }}
-                const ids = new Set();
+                const ids = new Map();
                 const expanded = [];
                 for (const row of rows) {{
                     const id = row[key];
                     const owner = row[parent];
-                    if (id == null || id === "" || ids.has(String(id)) ||
+                    if (!(typeof id === "string" || Number.isSafeInteger(id)) ||
+                        id === "" || ids.has(String(id)) ||
                         (owner != null && owner !== "" &&
-                         !ids.has(String(owner)))) {{
+                         ids.get(String(owner)) !== owner)) {{
                         throw Error("Expected unique keys and parents first");
                     }}
-                    ids.add(String(id));
+                    ids.set(String(id), id);
                     if (tree("getRow", id)?.expanded) expanded.push(id);
                 }}
                 const selected = tree("getSelection").map(row => row[key]);
@@ -948,7 +949,7 @@ class FrameComponent(BaseComponent):
                 tree({{source: new $.jqx.dataAdapter(source{self.name})}});
                 for (const id of expanded) tree("expandRow", id);
                 for (const id of selected) {{
-                    if (ids.has(String(id))) tree("selectRow", id);
+                    if (ids.get(String(id)) === id) tree("selectRow", id);
                 }}
             }});
             """

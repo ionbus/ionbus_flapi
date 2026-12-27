@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import json
 import socket
-from datetime import datetime, timedelta
 from functools import wraps
 from html import escape
 from typing import TYPE_CHECKING, Any, Callable, ClassVar, Iterable
@@ -170,7 +169,18 @@ class StreamDownloadResponse(BaseEndpointResponse):
     def get_fastapi(self):
         from fastapi.responses import StreamingResponse
 
-        return StreamingResponse(self.chunks, headers=self.headers)
+        chunks = iter(self.chunks)
+
+        class DownloadStream(StreamingResponse):
+            async def stream_response(self, send):
+                try:
+                    await super().stream_response(send)
+                finally:
+                    close = getattr(chunks, "close", None)
+                    if close is not None:
+                        close()
+
+        return DownloadStream(chunks, headers=self.headers)
 
     def get_robyn(self):
         from robyn import Headers, StreamingResponse
@@ -425,15 +435,19 @@ class FlaskEndpoint(Endpoint):
         if isinstance(run_return, BaseEndpointResponse):
             response = run_return.get_flask()
         elif isinstance(run_return, dict):
-            response = flask.jsonify(run_return)
+            if (run_return.get(FlapiEnum.ERROR)
+                    or run_return.get(FlapiEnum.STATUS) == FlapiEnum.ERROR):
+                response = flask.jsonify({
+                    FlapiEnum.MESSAGE: run_return.get(FlapiEnum.MESSAGE) or "ERROR"
+                })
+                response.status_code = run_return.get(FlapiEnum.ERROR_CODE, 400)
+            else:
+                response = flask.jsonify(run_return)
         else:
             response = flask.Response(run_return)
 
-        new_cookies = get_request_context()._new_cookies
-        if new_cookies:
-            expires = datetime.now() + timedelta(days=365 * 10)
-            for key, val in new_cookies.items():
-                response.set_cookie(key, val, expires=expires.timestamp())
+        for header in get_request_context()._new_cookies.values():
+            response.headers.add("Set-Cookie", header)
         return response
 
 
@@ -458,7 +472,7 @@ class FastAPIEndpoint(Endpoint):
             ):
                 error_message = run_return.get(FlapiEnum.MESSAGE) or "ERROR"
                 logger.warning(f"Error in api endpoint {error_message=}")
-                return JSONResponse(
+                response = JSONResponse(
                     status_code=run_return.get(FlapiEnum.ERROR_CODE, 400),
                     content={FlapiEnum.MESSAGE: error_message},
                 )
@@ -467,11 +481,8 @@ class FastAPIEndpoint(Endpoint):
         else:
             response = HTMLResponse(run_return)
 
-        new_cookies = get_request_context()._new_cookies
-        if new_cookies:
-            expires = datetime.now() + timedelta(days=365 * 10)
-            for key, val in new_cookies.items():
-                response.set_cookie(key, val, expires=expires.timestamp())
+        for header in get_request_context()._new_cookies.values():
+            response.headers.append("Set-Cookie", header)
         return response
 
 
@@ -491,7 +502,6 @@ def wrap_robyn_func(
     """Run synchronous Flapi handlers off the Robyn event loop."""
     import asyncio
     from contextvars import copy_context
-    from http.cookies import SimpleCookie
     from robyn import Response, StreamingResponse
 
     endpoint = Endpoint(name, func, json_return)
@@ -530,12 +540,8 @@ def wrap_robyn_func(
                 body=result,
             )
 
-        cookies = SimpleCookie()
-        for key, value in req._new_cookies.items():
-            cookies[key] = value
-            cookies[key]["path"] = "/"
-            cookies[key]["max-age"] = 3650 * 86400
-            response.headers.append("Set-Cookie", cookies[key].OutputString())
+        for header in req._new_cookies.values():
+            response.headers.append("Set-Cookie", header)
         return response
 
     async def inner_func(request):

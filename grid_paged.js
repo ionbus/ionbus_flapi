@@ -21,13 +21,16 @@ function pagedGrid(name, endpoint, limit) {
         page.set("limit", limit);
         page.set("offset", offset);
         try {
-            const response = await fetch(endpoint + "?" + page, {cache:"no-store"});
-            if (!response.ok) throw Error("Page request failed");
+            const response = await fetch(endpoint + "?" + page, {
+                cache: "no-store", signal: AbortSignal.timeout(15000)
+            });
+            if (!response.ok) throw Error("Page request returned HTTP " + response.status);
             const {rows, total} = await response.json();
             if (request !== generation) return;
             if (!Array.isArray(rows) || !Number.isSafeInteger(total) ||
                 total < 0 || rows.length !== Math.min(limit, Math.max(0, total-offset))) {
-                throw Error("Invalid page");
+                throw Error("Invalid page: offset=" + offset + ", limit=" + limit +
+                    ", total=" + total + ", received=" + rows?.length);
             }
             if (offset && offset >= total) return load(0);
             current = offset;
@@ -40,8 +43,9 @@ function pagedGrid(name, endpoint, limit) {
                 (offset + 1) + "–" + (offset + rows.length) + " of " + total :
                 "0 matches";
             for (const link of exports) link.href = link.dataset.export + "?" + query;
-        } catch {
+        } catch (error) {
             if (request !== generation) return;
+            console.error("Could not load " + name, error);
             status.textContent = "Could not load page. Display unchanged.";
             retry.hidden = false;
             retry.onclick = () => load(offset);

@@ -91,7 +91,11 @@ _UPDATE_FUNCTIONS = {
     EventStreamTypes.TREE_GRID: """        function update_tree_grid(msg) {
             const tree = $("#grid" + msg.GridName);
             if (msg.Snapshot === true) {
-                tree.data("flapiSnapshot")(msg.Rows, msg.UpdateId);
+                const apply = tree.data("flapiSnapshot");
+                if (typeof apply !== "function") {
+                    throw Error("Unknown tree grid: " + msg.GridName);
+                }
+                apply(msg.Rows, msg.UpdateId);
                 return;
             }
             for (const row of msg.Rows) {

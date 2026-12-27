@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 from contextvars import ContextVar
 from enum import Enum
+from http.cookies import SimpleCookie
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from ionbus_utils.base_utils import is_windows
@@ -173,7 +174,7 @@ class HTTPRequest:
     @classmethod
     def from_robyn(cls, request: robyn.Request) -> HTTPRequest:
         """Robyn exposes escaped query pairs and parsed multipart fields."""
-        from http.cookies import CookieError, SimpleCookie
+        from http.cookies import CookieError
         from urllib.parse import parse_qsl, unquote_plus, urlencode
 
         req = cls()
@@ -317,9 +318,29 @@ def get_request_context() -> HTTPRequest:
     return context
 
 
-def set_cookie(key: str, value: str) -> None:
-    """Set a cookie to be returned with the response.
-
-    Use this to store state between requests.
-    """
-    get_request_context()._new_cookies.update({key: value})
+def set_cookie(
+    key: str,
+    value: str,
+    *,
+    max_age: int | None = 3650 * 86400,
+    httponly: bool = False,
+    secure: bool = False,
+    samesite: str = "Lax",
+) -> None:
+    """Set a cookie on all backends. Use max_age=None for a session cookie."""
+    if samesite.lower() not in {"lax", "strict", "none"}:
+        raise ValueError("Expected SameSite Lax, Strict or None")
+    if samesite.lower() == "none" and not secure:
+        raise ValueError("SameSite=None requires Secure")
+    if max_age is not None and type(max_age) is not int:
+        raise TypeError("max_age must be seconds or None")
+    cookies = SimpleCookie()
+    cookies[key] = value
+    cookie = cookies[key]
+    cookie["path"] = "/"
+    cookie["httponly"] = httponly
+    cookie["secure"] = secure
+    cookie["samesite"] = samesite.capitalize()
+    if max_age is not None:
+        cookie["max-age"] = max_age
+    get_request_context()._new_cookies[key] = cookie.OutputString()

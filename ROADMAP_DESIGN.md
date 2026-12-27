@@ -296,6 +296,15 @@ affected totals and preserve selection and expansion for surviving rows.
 [Complete snapshots](REFERENCE.md#dynamic-trees) clear selection for
 deleted rows and restore surviving selections and expanded branches by key.
 Publishers supply the totals. Cell-only updates keep the original behavior.
+Preserve every queued snapshot. Dropping intermediate states would lose
+transfers during a pause even if the final totals were correct. Revisit
+incremental operations if large trees need them.
+
+Routine replay coverage uses the fast deterministic tests in
+[tests/test_pause.py](tests/test_pause.py). Long stress runs are manual
+diagnostics only. In a one-off macOS WebKit run, a paged 5,000-row tree
+caught up on 305 snapshots in order in about 13 seconds after five minutes
+paused. The data was synthetic and the page displayed 50 rows.
 
 ## Background work
 
@@ -314,6 +323,8 @@ independently of the user job API.
    the server's writable cache directory. Read only the application's own
    trusted files. Write a temporary file and atomically replace the cache
    after a successful refresh.
+   The pickle is an application-owned disposable runtime cache. A failed
+   save must leave the fresh frame available and the old file intact.
 3. On a same-day restart, serve the cache immediately. Show the data
    date and any load error. Demonstrate a cold start, a warm restart
    and a restart on the next business day.
@@ -359,6 +370,10 @@ Python allocations tracked by tracemalloc during that check were under
 to a server-side path with bounded memory. Reuse the authorized, filtered
 and sorted query across pages. Test beyond typical browser string limits,
 include all matching rows exactly once and respect Excel sheet limits.
+
+**Deferred after steps 7–9.** Consider background jobs for large Excel
+files, richer paging controls, multi-column sorts, text filters and
+revision-aware queries over changing datasets. The sample is immutable.
 
 ## Identity and access
 
@@ -406,6 +421,9 @@ Keep infrastructure provisioning outside Flapi.
   identities and private job ownership across Flask, FastAPI and Robyn.
 - Verify live streaming, pause and replay through the proxy. Confirm
   clients cannot bypass the proxy by connecting directly to Flapi.
+- Check interrupted CSV downloads through both proxies, including truncated
+  responses, and test time to first byte for large Excel files against
+  proxy timeouts.
 - Add a Tailscale Serve recipe, a systemd service example and
   optional deployment notes for separate Proxmox LXC containers.
 

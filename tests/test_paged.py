@@ -11,7 +11,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from ionbus_flapi import PagedFrameComponent
+from ionbus_flapi import PagedFrameComponent, csv_chunks, xlsx_chunks
 from ionbus_flapi.examples.Grids import paged
 
 
@@ -27,8 +27,8 @@ def test_query_and_export_order():
         assert [tuple(row.values()) for row in page["rows"]] == rows[
             offset : offset + 25
         ]
-    data = b"".join(paged.csv_chunks(iter(rows)))
-    assert list(csv.reader(io.StringIO(data.decode()))) == [
+    data = b"".join(paged.csv_chunks(paged.COLUMNS, iter(rows)))
+    assert list(csv.reader(io.StringIO(data.decode("utf-8-sig")))) == [
         list(paged.COLUMNS),
         *[list(map(str, row)) for row in rows],
     ]
@@ -53,7 +53,9 @@ def test_page_rejects_invalid_queries(args):
 def test_sheet_rollover_includes_headers():
     openpyxl = pytest.importorskip("openpyxl")
     rows = [(n, "East", 10) for n in range(5)]
-    content = b"".join(paged.workbook_chunks(iter(rows), sheet_limit=3))
+    content = b"".join(
+        paged.xlsx_chunks(paged.COLUMNS, iter(rows), sheet_limit=3)
+    )
     book = openpyxl.load_workbook(io.BytesIO(content), read_only=True)
     sheets = [list(sheet.values) for sheet in book]
     assert [len(sheet) for sheet in sheets] == [3, 3, 2]
@@ -108,6 +110,73 @@ const reply = async (i,rows,total) => {
     await reply(3,[5],3);
     assert.deepEqual(window.dataOrders,[5]);
     assert.equal(buttons[1].disabled,true);
+    controls.onchange();
+    await reply(4,[1,2],4);
+    buttons[1].onclick();
+    await reply(5,[],1);
+    assert.match(pending[6].url,/offset=0/);
+    await reply(6,[7],1);
+    assert.deepEqual(window.dataOrders,[7]);
 })();
 """
     subprocess.run(["node", "-e", source.read_text() + script], check=True)
+
+
+def test_export_text_is_literal_including_headers():
+
+    values = [
+        '=HYPERLINK("http://example.com","x")',
+        "+1",
+        "-2",
+        "@abc",
+        "\tfoo",
+        "  ＝1",
+        "\ufeff+1",
+    ]
+    rows = [values + [-5, "café"]]
+    header = ["=header"] + ["text"] * (len(values) + 1)
+    content = b"".join(csv_chunks(header, rows))
+    assert content.startswith(b"\xef\xbb\xbf")
+    titles, data = csv.reader(io.StringIO(content.decode("utf-8-sig")))
+    assert titles[0] == "'=header"
+    assert data == ["'" + v for v in values] + ["-5", "café"]
+    openpyxl = pytest.importorskip("openpyxl")
+    book = openpyxl.load_workbook(
+        io.BytesIO(b"".join(xlsx_chunks(header, rows)))
+    )
+    assert list(book.active.values) == [tuple(header), tuple(rows[0])]
+    assert not any(
+        cell.data_type == "f" for row in book.active for cell in row
+    )
+
+
+def test_excel_failure_cleans_up_unsaved_files():
+    pytest.importorskip("openpyxl")
+    ALL_TEMP_FILES = pytest.importorskip(
+        "openpyxl.worksheet._writer"
+    ).ALL_TEMP_FILES
+    before = list(ALL_TEMP_FILES)
+
+    def fail():
+        yield [1]
+        raise RuntimeError("query failed")
+
+    with pytest.raises(RuntimeError, match="query failed"):
+        list(paged.xlsx_chunks(["id"], fail()))
+    assert ALL_TEMP_FILES == before
+
+
+def test_page_layout_and_filter_label():
+    grid = PagedFrameComponent(
+        pd.DataFrame({"n": [1]}),
+        name="MyGrid",
+        endpoint="/page",
+        grid_height=400,
+        filters={"Desk": ["East"]},
+    )
+    assert 'height: "400"' in grid.get_document_ready_js()
+    assert 'value="">All</option>' in grid.get_html()
+    with pytest.raises(ValueError):
+        PagedFrameComponent(
+            grid.frame, name="MyGrid", endpoint="/page", sortable=True
+        )

@@ -126,6 +126,7 @@ def test_build_includes_examples():
         "grid_paged.js",
         "components/paged.py",
         "jobs.py",
+        "spreadsheet.py",
         "examples/app.py",
         "examples/README.md",
         "examples/local.yaml",

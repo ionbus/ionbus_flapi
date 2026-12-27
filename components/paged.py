@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable, Mapping
 from html import escape
 from pathlib import Path
+from typing import Any
+
+import pandas as pd
 
 from ionbus_flapi.components.dataframe import FrameComponent
 
@@ -18,20 +22,39 @@ class PagedFrameComponent(FrameComponent):
 
     def __init__(
         self,
-        frame,
+        frame: pd.DataFrame,
         *,
-        name,
-        endpoint,
-        filters=None,
-        exports=None,
-        page_size=25,
-        format_dict=None,
-    ):
+        name: str,
+        endpoint: str,
+        filters: Mapping[str, Iterable[str]] | None = None,
+        exports: Mapping[str, str] | None = None,
+        page_size: int = 25,
+        format_dict: dict[str, dict[str, Any]] | None = None,
+        **grid_options: Any,
+    ) -> None:
+        allowed = {
+            "grid_height",
+            "grid_width",
+            "selection_mode",
+            "show_headers",
+            "column_header_height",
+            "reorderable",
+            "two_axis_scroll",
+            "row_hook",
+            "column_hooks",
+            "format_tuples",
+            "format_number_tuples",
+        }
+        unsupported = set(grid_options) - allowed
+        if unsupported:
+            raise ValueError(
+                f"Unsupported server grid options: {sorted(unsupported)}"
+            )
         if not name or not endpoint or not len(frame.columns):
             raise ValueError("Provide a grid name, endpoint and columns")
         if type(page_size) is not int or page_size < 1:
             raise ValueError("Expected a positive page size")
-        self.filters = filters or {}
+        self.filters = {k: tuple(v) for k, v in (filters or {}).items()}
         self.exports = exports or {}
         self.endpoint = endpoint
         self.limit = page_size
@@ -43,12 +66,13 @@ class PagedFrameComponent(FrameComponent):
             sortable=False,
             filterable=False,
             format_dict=format_dict or {},
+            **grid_options,
         )
 
-    def get_html(self):
+    def get_html(self) -> str:
         def select(label, field, values):
             options = "".join(
-                f'<option value="{escape(str(value))}">{escape(str(value))}</option>'
+                f'<option value="{escape(str(value))}">{escape(str(value)) if value != "" else "All"}</option>'
                 for value in values
             )
             return (
@@ -75,7 +99,7 @@ class PagedFrameComponent(FrameComponent):
           <p>{links}</p>
         </div>{super().get_html()}"""
 
-    def get_document_ready_js(self):
+    def get_document_ready_js(self) -> str:
         args = json.dumps([self.name, self.endpoint, self.limit]).replace(
             "<", r"\u003c"
         )

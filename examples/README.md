@@ -381,7 +381,9 @@ Open [Live account transfers](http://127.0.0.1:5080/Example_Flapi/LiveData/dynam
 and expand both accounts. Select Lot 42 under Growth. Four seconds later
 it moves to Income with the selection intact. On the next tick it leaves
 the tree, clearing the selection. The following tick brings it back
-unselected. Pause for twelve seconds and resume to replay a full cycle.
+unselected. Pause for twelve seconds and watch the queue count grow.
+Resume applies every transfer in order. The browser may paint only the
+final state during fast replay.
 
 In [LiveData/endpoints.py](LiveData/endpoints.py), `dynamic_tree` subscribes
 to `transfers`. The publisher sets `Snapshot=True` on a `tree_grid` message
@@ -413,8 +415,11 @@ While it loads, try another page. After five seconds the prices appear.
 Restart again. **Warm cache** should show the original load time.
 [LiveData/startup.py](LiveData/startup.py) checks the business date,
 columns and expected symbols before reuse. The default file is
-`~/.ionbus-flapi/example/opening.pkl.gz`. Only use a directory controlled
-by the application. Pickle files can execute code when loaded.
+`.flapi-cache/opening.pkl.gz` under the server working directory. Keep
+this directory private, outside static files and version control. Check
+its access permissions on Windows too. Pickle files can execute code
+when loaded. A failed save shows **Fresh load · cache not saved** and
+still serves the fresh data. The previous cache remains intact.
 
 To simulate a new business day without waiting, run this from the demo.
 
@@ -448,7 +453,9 @@ this demo.
 [LiveData/reports.py](LiveData/reports.py) submits work only from a POST.
 The progress and details pages poll `report_status` and recover after a
 connection loss. Each lookup uses a random browser cookie and the job ID.
-Tabs in the same browser profile share that cookie. For private production
+The HttpOnly session cookie uses SameSite=Lax. Tabs in the same browser
+profile share it. One session can retain up to ten reports. Clearing
+cookies loses access to earlier jobs and also resets that limit. For private production
 data use a trusted authenticated owner. The sample uses one server process.
 Restarting it loses jobs. To try expiry quickly, change `JobStore()` to
 `JobStore(ttl=15)` and revisit the bookmark 15 seconds after completion.
@@ -475,4 +482,6 @@ print(result["total"], len(result["rows"]))  # 25000 25
 Change `page_size` on `PagedFrameComponent` to 50. The endpoint accepts
 1–200 rows per request. Sorting ties use OrderId. Apply access rules in
 `query` before counting, paging or exporting. For data that changes while
-browsing, pin a dataset revision for consistent page boundaries.
+browsing, use one transaction for the count and page, then pin a dataset
+revision for consistent page boundaries across requests. For very large
+downloads, check the row count. Interrupted CSV files can look complete.

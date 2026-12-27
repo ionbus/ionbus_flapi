@@ -2,12 +2,9 @@
 
 from __future__ import annotations
 
-import csv
 import sqlite3
 from contextlib import closing
 from importlib.util import find_spec
-from io import StringIO
-from tempfile import TemporaryFile
 
 import pandas as pd
 
@@ -16,8 +13,10 @@ from ionbus_flapi import (
     HtmlComponent,
     PagedFrameComponent,
     StreamDownloadResponse,
+    csv_chunks,
     get_request_context,
     prepare_route,
+    xlsx_chunks,
 )
 
 from .downloads import XLSX
@@ -80,46 +79,11 @@ def page(args):
     }
 
 
-def csv_chunks(rows):
-    buffer = StringIO()
-    writer = csv.writer(buffer)
-    writer.writerow(COLUMNS)
-    for row in rows:
-        writer.writerow(row)
-        if buffer.tell() >= 65536:
-            yield buffer.getvalue().encode()
-            buffer.seek(0)
-            buffer.truncate()
-    if buffer.tell():
-        yield buffer.getvalue().encode()
-
-
-def workbook_chunks(rows, sheet_limit=1048576):
-    from openpyxl import Workbook  # noqa: PLC0415
-
-    workbook = Workbook(write_only=True)
-
-    def new_sheet():
-        sheet = workbook.create_sheet()
-        sheet.append(list(COLUMNS))
-        return sheet
-
-    sheet = new_sheet()
-    for i, row in enumerate(rows):
-        if i and i % (sheet_limit - 1) == 0:
-            sheet = new_sheet()
-        sheet.append(row)
-    with TemporaryFile() as output:
-        workbook.save(output)
-        output.seek(0)
-        yield from iter(lambda: output.read(65536), b"")
-
-
 def data():
     try:
         return page(get_request_context().args)
     except ValueError:
-        return {"error": "Invalid page or sort"}
+        return {"status": "error", "message": "Invalid page or sort"}
 
 
 def export(excel=False):
@@ -130,9 +94,11 @@ def export(excel=False):
     rows = records(selection)
     if excel:
         return StreamDownloadResponse(
-            workbook_chunks(rows), "orders.xlsx", XLSX
+            xlsx_chunks(COLUMNS, rows), "orders.xlsx", XLSX
         )
-    return StreamDownloadResponse(csv_chunks(rows), "orders.csv", "text/csv")
+    return StreamDownloadResponse(
+        csv_chunks(COLUMNS, rows), "orders.csv", "text/csv; charset=utf-8"
+    )
 
 
 def paged_orders():

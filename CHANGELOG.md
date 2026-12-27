@@ -11,6 +11,19 @@
 - `PagedFrameComponent` and `StreamDownloadResponse` support server-side
   paging and large exports. Try `Grids/PagedOrders`.
 
+- `csv_chunks`, `xlsx_chunks` and `append_xlsx_row` protect text in
+  spreadsheet exports. The CSV helper includes a UTF-8 BOM.
+- `set_cookie` accepts session lifetime, HttpOnly, Secure and SameSite
+  options across all backends. SameSite defaults to Lax.
+
+### Changed
+
+- Flask API error dictionaries now use the same HTTP status and message
+  as FastAPI and Robyn.
+- Server shutdown cancels queued jobs and signals active work at progress
+  callbacks. The example uses a per-session limit and keeps fresh opening
+  prices available when saving to the project cache fails.
+
 ## 1.1.0.0 — 2026-12-27
 
 ### Added
