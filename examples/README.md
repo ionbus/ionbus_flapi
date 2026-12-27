@@ -25,6 +25,8 @@ after starting the server. The paths below are relative to its URL prefix.
 | Embed a Dash application | `Dash/flaskDash` | [flask_dash](Dash/endpoints.py) |
 | Filter option choices by ticker | `Forms/OptionSuggestions` | [option_form and suggest_options](Forms/endpoints.py) |
 | Submit a form without reloading | `Forms/Simple_JS_Form` | [simple_js_form](Forms/endpoints.py) |
+| [Save grid preferences](#saved-grid-settings) | `Grids/SavedSettings` | [saved_settings](Grids/endpoints.py) |
+| [Download grid rows or a server report](#download-orders) | `Grids/Downloads` | [downloads.py](Grids/downloads.py) |
 | [Edit and save positions](#edit-and-save-positions) | `Grids/EditPositions` | [edit_positions.py](Grids/edit_positions.py) |
 | Pin a row label and column headers | `Grids/FreezePanes` | [freeze_panes_endpoint](Grids/endpoints.py) |
 | Highlight cells based on values | `Grids/ColorGrid` | [color_grid_endpoint](Grids/endpoints.py) |
@@ -37,6 +39,55 @@ after starting the server. The paths below are relative to its URL prefix.
 | Replay a level 2 order book | `LiveData/l2_book` | [l2_book_endpoint](LiveData/endpoints.py) |
 | Append prices and candles | `LiveData/live_plots` | [live_plots_endpoint and _plot_updates](LiveData/endpoints.py) |
 | Update a tree in place | `LiveData/live_tree` | [live_tree_endpoint and _tree_update](LiveData/endpoints.py) |
+
+## Saved grid settings
+
+Open [Saved grid settings](http://127.0.0.1:5080/Example_Flapi/Grids/SavedSettings)
+in the example server. The [Python handler](Grids/endpoints.py) uses
+`name="OrderPreferences"` and `save_settings=True`. Always choose a stable
+name unique on the page when saving preferences.
+
+1. Move Date ahead of Order and widen Desk. Open **Columns** and show
+   Reference. Leave at least one column visible.
+2. Filter Desk to East, sort Shares descending and select 25 rows per page.
+3. Reload. Check the layout, filter, sort and page size. Click **Reset
+   Settings** and reload again. Order should come first, Reference should
+   be hidden and each page should show ten unfiltered rows.
+4. Try `save_settings=["column_order", "column_widths"]` in the handler.
+   Only column arrangement and widths persist. The Columns menu appears
+   when `column_visibility` is enabled.
+
+Preferences, including filter text, stay in this browser profile.
+Reset clears this grid's saved preferences without reloading the page.
+
+## Download orders
+
+Start the example server and open
+[Download orders](http://127.0.0.1:5080/Example_Flapi/Grids/Downloads).
+The grid receives 10,000 orders and shows 25 per page.
+
+1. Filter **Desk** to **West**. The count should change to 150.
+   Sort **Shares** descending, drag **Date** to the first column and
+   switch to page three.
+2. Choose **Current view** and **CSV**. The file has all 150 matching
+   orders, sorted by Shares with Date first. Reference stays hidden.
+3. Change to **Filtered data** and **Excel**. The workbook adds the
+   hidden Reference column. Dates are Excel date cells.
+4. Choose **All data** to get all 10,000 orders across both desks.
+5. Click **Download full Excel report** below the grid. The server
+   creates an Orders sheet and a Fills sheet. Each order has two fills
+   whose quantities add up to the order's Shares. Grid filters have no
+   effect on this report.
+
+In [downloads.py](Grids/downloads.py), `downloads()` enables the browser
+controls with `downloads=True`. Try `download_formats="csv"` and
+`download_scopes="current"` to remove both selectors.
+
+The separate `full_report()` endpoint generates 20,000 fill records only
+when requested. It uses `openpyxl`, included in the pip `example` extra
+and the development Pixi manifest. Browser downloads work without it.
+For a real report, authorize the request and query only the records
+available to the caller, even for a direct request to `Grids/FullReport`.
 
 ## Edit and save positions
 

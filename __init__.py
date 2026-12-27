@@ -39,6 +39,7 @@ from ionbus_flapi.request import (
 )
 from ionbus_flapi.response import (
     BaseEndpointResponse,
+    DownloadResponse,
     EventStreamResponse,
     RedirectResponse,
 )
@@ -116,6 +117,7 @@ __all__ = [
     "set_request_context",
     # response
     "BaseEndpointResponse",
+    "DownloadResponse",
     "EventStreamResponse",
     "RedirectResponse",
     # page

@@ -29,6 +29,8 @@ def test_bundled_example(tmp_path, monkeypatch):
     main()
     guide = (project / "README.md").read_text(encoding="utf-8")
     assert "http://127.0.0.1:8123/Demo/Grids/EditPositions" in guide
+    assert "http://127.0.0.1:8123/Demo/Grids/SavedSettings" in guide
+    assert "http://127.0.0.1:8123/Demo/Grids/Downloads" in guide
     assert "http://127.0.0.1:8123/Demo/Forms/AccountReport" in guide
     assert "http://127.0.0.1:8123/Demo/LiveData/dashboard" in guide
     assert "http://127.0.0.1:8123/Demo/LiveData/verified_pnl" in guide
@@ -41,6 +43,7 @@ def test_bundled_example(tmp_path, monkeypatch):
         "Forms/endpoints.py",
         "Forms/account_report.py",
         "Grids/edit_positions.py",
+        "Grids/downloads.py",
         "LiveData/dashboard.py",
         "LiveData/verified_pnl.py",
         "sampleData/l2Frames.pkl.gz",

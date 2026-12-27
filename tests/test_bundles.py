@@ -109,6 +109,9 @@ def test_build_includes_examples():
     expected = {
         "stream_client.js",
         "grid_edit.js",
+        "grid_download.js",
+        "grid_xlsx.js",
+        "grid_settings.js",
         "examples/app.py",
         "examples/README.md",
         "examples/local.yaml",

@@ -238,14 +238,20 @@ Hiding a column is a display preference. Keep confidential data out of
 the browser and enforce access rules on server-generated exports. A grid
 can offer only the current view for a report or limit large exports to CSV.
 
-Test with 10,000 rows filtered to 150, a hidden column and a custom sort.
-Verify the three scopes, restricted choices and spreadsheet-safe text.
+- [x] Test 10,000 rows filtered to 150, a hidden column and a custom sort.
+  Verify the three scopes, restricted choices and spreadsheet-safe text.
+- [x] [Generate a separate workbook](examples/Grids/downloads.py) on demand.
+  Include server-only details and verify both sheets on all three backends.
 
 ## Grid settings
 
 **F2 · Medium.** Restore sorting, filters, column order and widths on
-reload. Scope preferences by user, page and grid. Provide Reset and
-handle renamed columns.
+reload. Scope preferences by browser profile, page and named grid.
+Authenticated per-user storage remains future work.
+
+- [x] [Save and reset six preferences](examples/README.md#saved-grid-settings)
+  on flat grids. Ignore missing fields and keep defaults for new columns.
+  Test blocked storage, custom keys and selective persistence.
 
 ## Dynamic trees
 

@@ -169,6 +169,21 @@ to keep scrolling inside the grid. Add `"pinned": True` to the row name
 column in `format_dict` to freeze it. Shift-scroll moves horizontally.
 The option defaults to false and is unsupported on tree grids.
 
+Give grids stable, descriptive names unique on each page. A flat grid
+requires an explicit string `name` to enable `save_settings=True` or a
+subset such as `save_settings=["sorting", "column_widths"]`. The browser
+stores preferences under the page path and name. An optional
+`settings_key` overrides the storage key. See
+[Saved grid settings](readme.md#saved-grid-settings).
+
+For local CSV and Excel downloads on flat grids, use `downloads=True`.
+Optional `download_formats` accepts `csv` and `xlsx`. Optional
+`download_scopes` accepts `current`, `filtered` and `all`. Use
+`format_dict={"Notes": {"exportable": False}}` to omit a column.
+For server-only data, authorize a separate endpoint and return
+`DownloadResponse(content_bytes, filename, content_type)`.
+See [the two-sheet example](examples/Grids/downloads.py).
+
 For server-side edits in flat grids use `editable=True`, a unique
 read-only `update_id="Symbol"` and `save_endpoint=prepare_route(...)`.
 Choose `save_mode="changed_rows"` (default), `"all_rows"` or `"immediate"`.

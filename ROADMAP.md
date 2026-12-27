@@ -11,8 +11,8 @@
 | ☑ | 2 | [Optional checksums for live tables](#2-table-verification) |
 | ☑ | 3 | [Single-user grid editing](#3-single-user-editing) |
 | ☑ | 4 | [Synchronized dashboard pause and replay](#4-live-dashboards) |
-| ☐ | 5 | [CSV and Excel downloads](#5-downloads) |
-| ☐ | 6 | [Saved grid settings](#6-grid-settings) |
+| ☑ | 5 | [CSV and Excel downloads](#5-downloads) |
+| ☑ | 6 | [Saved grid settings](#6-grid-settings) |
 | ☐ | 7 | [Insert, move and delete rows in live trees](#7-dynamic-trees) |
 | ☐ | 8 | [Background jobs with progress tracking](#8-background-jobs) |
 | ☐ | 9 | [Server-side pagination](#9-server-side-pagination) |
@@ -53,14 +53,14 @@ and replay a positions tree, verified totals and a rolling P&L chart together.
 
 ### 5. Downloads
 
-Let users choose CSV or Excel and select the current view, filtered data
-or all available data. Allow developers to limit those choices per grid.
+[Download orders](examples/README.md#download-orders) as CSV or Excel.
+Select a grid scope or request a separate workbook with server-only fills.
 [Export options (F1)](ROADMAP_DESIGN.md#downloads)
 
 ### 6. Grid settings
 
-Remember filters, sorting, column order and widths between visits.
-Start with browser-local preferences and include a reset option. [Preferences (F2)](ROADMAP_DESIGN.md#grid-settings)
+[Save and reset grid settings](examples/README.md#saved-grid-settings)
+in the browser for each named grid. [Preferences (F2)](ROADMAP_DESIGN.md#grid-settings)
 
 ### 7. Dynamic trees
 

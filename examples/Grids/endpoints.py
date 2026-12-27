@@ -40,6 +40,7 @@ from ionbus_utils.logging_utils import logger
 from ionbus_utils.pandas_utils import rolled_up_frame
 from ionbus_utils.regex_utils import COMMA_SEMI_RE
 
+from .downloads import downloads, full_report, orders
 from .edit_positions import edit_positions, save_positions
 
 MODULE_NAME = "Grids"
@@ -103,6 +104,25 @@ def initialize() -> None:
 
     register_endpoint(
         MODULE_NAME,
+        "SavedSettings",
+        saved_settings,
+        ep_description="Remember filters and column layout in this browser.",
+    )
+    register_endpoint(
+        MODULE_NAME,
+        "Downloads",
+        downloads,
+        ep_description="Export grid rows or download a full Excel report.",
+    )
+    register_endpoint(
+        MODULE_NAME,
+        "FullReport",
+        full_report,
+        show_in_dir=False,
+        show_in_dropdown=False,
+    )
+    register_endpoint(
+        MODULE_NAME,
         "EditPositions",
         edit_positions,
         ep_description="Edit quantities with Save and Cancel or immediate saves.",
@@ -151,6 +171,39 @@ def initialize() -> None:
         "PositionsGrid",
         positions_endpoint,
         ep_description="""Example showing fake positions as a tree grid.""",
+    )
+
+
+def saved_settings() -> FlapiPage:
+    """Demonstrate browser preferences independently of downloaded data."""
+    grid = FrameComponent(
+        orders().iloc[:500],
+        name="OrderPreferences",
+        save_settings=True,
+        sortable=True,
+        filterable=True,
+        page_size=10,
+        page_size_options=[10, 25, 50],
+        format_dict={
+            "Order": {"width": 110},
+            "Date": {"width": 150},
+            "Desk": {"width": 140},
+            "Shares": {"width": 120},
+            "Reference": {"width": 160, "hidden": True},
+        },
+    )
+    return FlapiPage(
+        title="Saved grid settings",
+        objects=[
+            HtmlComponent(
+                "<p>Drag Date to the left, resize Desk and show Reference "
+                "under Columns. Filter Desk to East, sort by Shares and "
+                "choose 25 rows per page. Reload to see your preferences.</p>"
+                "<p>Reset Settings restores the original grid. Preferences "
+                "and filter values stay in this browser profile.</p>"
+            ),
+            grid,
+        ],
     )
 
 

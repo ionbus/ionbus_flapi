@@ -4,6 +4,14 @@
 
 ### Added
 
+- [Named grids](readme.md#saved-grid-settings) can save column layout,
+  sorting, filters and page size in the browser. Try `Grids/SavedSettings`
+  to restore preferences and reset the grid to its Python defaults.
+
+- [Grid downloads](readme.md#grid-downloads) support CSV and Excel with
+  configurable scopes. `DownloadResponse` serves generated attachments.
+  `Grids/Downloads` demonstrates a separate workbook with server-only rows.
+
 - [Live dashboards](readme.md#synchronized-dashboard-updates) can group
   multiple updates into one replayable tick. Try `LiveData/dashboard` for
   a positions tree, verified totals and a rolling P&L chart.

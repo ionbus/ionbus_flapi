@@ -16,6 +16,7 @@ import numpy as np
 import pandas as pd
 
 from ionbus_flapi.components.base import BaseComponent
+from ionbus_flapi.components.downloads import FORMATS, SCOPES, GridDownloads
 from ionbus_flapi.verification import (
     MAX_SAFE_INTEGER,
     frame_checksum,
@@ -324,6 +325,28 @@ _CLICK_HOOK_JS_TEMPLATE = r"""
 """
 
 
+_GRID_SETTINGS = (
+    "column_order", "column_widths", "column_visibility",
+    "sorting", "filters", "page_size",
+)
+
+
+def _settings_names(value, key, name):
+    if key is not None and (not isinstance(key, str) or not key.strip()):
+        raise ValueError("settings_key must be a nonempty string")
+    if value is False:
+        return ()
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("save_settings requires an explicit nonempty grid name")
+    if value is True:
+        return _GRID_SETTINGS
+    if not isinstance(value, (list, tuple)) or not value or any(
+        item not in _GRID_SETTINGS for item in value
+    ):
+        raise ValueError(f"save_settings must be a bool or a list of {_GRID_SETTINGS}")
+    return tuple(dict.fromkeys(value))
+
+
 class FrameComponent(BaseComponent):
     """JQX Grid component for displaying pandas DataFrames."""
 
@@ -371,6 +394,17 @@ class FrameComponent(BaseComponent):
         name: str | int = "",
         **kwargs: Any,
     ):
+        self.settings_key = kwargs.pop("settings_key", None)
+        self.save_settings = _settings_names(
+            kwargs.pop("save_settings", False), self.settings_key, name
+        )
+        self.downloads = None
+        if kwargs.pop("downloads", False):
+            self.downloads = GridDownloads(
+                frame,
+                kwargs.pop("download_formats", FORMATS),
+                kwargs.pop("download_scopes", SCOPES),
+            )
         self.save_endpoint = kwargs.pop("save_endpoint", None)
         self.save_mode = kwargs.pop("save_mode", "changed_rows")
         self.update_id = kwargs.pop("update_id", None)
@@ -406,6 +440,10 @@ class FrameComponent(BaseComponent):
                 self.treegrid_key = self.default_treegrid_key
                 self.treegrid_parent = self.default_treegrid_parent
             self.is_treegrid = True
+        if self.save_settings and self.is_treegrid:
+            raise ValueError("Saved settings require a flat jqxGrid")
+        if self.downloads and self.is_treegrid:
+            raise ValueError("Downloads require a flat jqxGrid")
         if self.two_axis_scroll and self.is_treegrid:
             raise ValueError("two_axis_scroll requires a regular jqxGrid")
         if self.editable and self.is_treegrid:
@@ -874,7 +912,26 @@ class FrameComponent(BaseComponent):
             grid_js += f"edits{self.name}.bind();"
         if self.two_axis_scroll:
             grid_js += self._wheel_js()
+        if self.save_settings:
+            grid_js += self._settings_js()
+        if self.downloads:
+            grid_js += self.downloads.javascript(self)
         return grid_js + self._click_hook_js()
+
+    def _settings_js(self) -> str:
+        options = {
+            "name": self.name,
+            "key": self.settings_key,
+            "enabled": self.save_settings,
+            "columns": [
+                str(col) for col in self.frame.columns
+                if col != self.treegrid_level_col
+            ],
+        }
+        path = Path(__file__).parents[1] / "grid_settings.js"
+        script = path.read_text(encoding="utf-8")
+        settings = json.dumps(options).replace("<", r"\u003c")
+        return f"\n;({script})({settings});"
 
     def _wheel_js(self) -> str:
         """Scroll this grid on both axes with a wheel or trackpad."""
