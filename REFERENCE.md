@@ -891,12 +891,12 @@ params = extract_variables_from_address(url)
 
 ### Run the full example server
 
-Use the `example` extra for FastAPI, Dash, Matplotlib and openpyxl.
+The [recommended installation](INSTALL.md#recommended-installation) includes
+Matplotlib for the example plots and openpyxl for the Excel report.
 Flapi already gets PyArrow through `ionbus-utils` for reading Parquet files.
 Choose a new directory for the examples.
 
 ```bash
-python -m pip install "ionbus-flapi[example]"
 python -m ionbus_flapi.setup_project my_demo --example
 cd my_demo
 python app.py config/local.yaml

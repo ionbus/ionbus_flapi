@@ -26,6 +26,8 @@ BUNDLE = {
     "python-multipart",
     "dash",
     "a2wsgi",
+    "matplotlib",
+    "openpyxl",
 }
 
 
@@ -44,6 +46,13 @@ def test_pip_all_keeps_robyn_optional():
                 yield req.name
 
     assert set(dependencies("all")) == BUNDLE
+    assert set(dependencies("example")) == BUNDLE - {"flask", "waitress"}
+    assert set(dependencies("fastapi-dash")) == BUNDLE - {
+        "flask",
+        "waitress",
+        "matplotlib",
+        "openpyxl",
+    }
     assert set(dependencies("robyn")) == {"robyn"}
 
 

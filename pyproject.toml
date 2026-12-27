@@ -35,7 +35,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-all = ["ionbus-flapi[flask,fastapi-dash]"]
+all = ["ionbus-flapi[flask,example]"]
 flask = ["flask>=3.0.0", "waitress>=2.0.0"]
 robyn = ["robyn>=0.88.0,<0.89"]
 fastapi = ["fastapi>=0.100.0", "uvicorn>=0.20.0", "python-multipart>=0.0.6"]
@@ -153,7 +153,7 @@ test_commands = ["python check_backend.py robyn robyn"]
 name = "ionbus-flapi-all"
 extends = ["ionbus-flapi-flask-dash", "ionbus-flapi-fastapi"]
 extras = ["all"]
-summary = "Flapi with Flask, FastAPI and Dash support"
+summary = "Flapi with Flask, FastAPI, Dash and example server dependencies"
 test_commands = [
     "python check_backend.py flask all",
     "python check_backend.py fastapi all",

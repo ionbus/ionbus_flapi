@@ -3,7 +3,7 @@
 Start with [app.py](app.py) for endpoint registration. Each group has an
 `endpoints.py` with an `initialize` function.
 
-To run a writable copy, install `ionbus-flapi[example]` and use
+With the recommended `all` bundle installed, create a writable copy using
 `python -m ionbus_flapi.setup_project my_demo --example`. From `my_demo`,
 run `python app.py config/local.yaml`. The example reads files from
 `sampleData` relative to the working directory.
@@ -84,8 +84,8 @@ controls with `downloads=True`. Try `download_formats="csv"` and
 `download_scopes="current"` to remove both selectors.
 
 The separate `full_report()` endpoint generates 20,000 fill records only
-when requested. It uses `openpyxl`, included in the pip `example` extra
-and the development Pixi manifest. Without it the server omits the report
+when requested. It uses openpyxl, included in the `all` bundle and the
+smaller pip `example` extra. Without it the server omits the report
 route and shows an installation hint. Browser downloads still work.
 For a real report, authorize the request and query only the records
 available to the caller, even for a direct request to `Grids/FullReport`.

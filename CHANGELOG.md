@@ -58,6 +58,10 @@
 
 ### Changed
 
+- The pip `all` extra and Conda/Pixi `ionbus-flapi-all` now include
+  Matplotlib and openpyxl so both quick starts work from one install.
+  Robyn remains optional.
+
 - `broadcast_event` now raises on invalid JSON including NaN in the
   publisher before enqueuing any part of the batch. Use `frame_records`
   to normalize DataFrame values.

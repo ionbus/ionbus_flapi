@@ -7,19 +7,24 @@
 Choose one command for your environment. Pixi workspaces need the
 `ionbus` and `conda-forge` channels.
 
-| Tool | Install Flapi | Add the example dependencies |
-|---|---|---|
-| pip | `python -m pip install "ionbus-flapi[all]"` | `python -m pip install "ionbus-flapi[example]"` |
-| Pixi | `pixi add ionbus::ionbus-flapi-all` | `pixi add matplotlib "openpyxl>=3.1"` |
-| Conda | `conda install -c ionbus -c conda-forge ionbus-flapi-all` | `conda install -c conda-forge matplotlib "openpyxl>=3.1"` |
+| Tool | Install the `all` bundle |
+|---|---|
+| pip | `python -m pip install "ionbus-flapi[all]"` |
+| Pixi | `pixi add ionbus::ionbus-flapi-all` |
+| Conda | `conda install -c ionbus -c conda-forge ionbus-flapi-all` |
+
+The bundle includes Flask, FastAPI and Dash. It also includes two
+dependencies for the [example server](examples/README.md). Matplotlib
+powers the chart comparison in `Plots/Plots`. openpyxl builds the
+server-generated Excel workbook in `Grids/Downloads`. Neither package
+is required to serve a basic FastAPI page.
 
 Both quick-start projects set `app_type: fastapi` in `config/local.yaml`.
 A custom configuration that omits `app_type` retains the Flask default.
 
 ## Backend packages
 
-**`all` includes Flask, FastAPI and Dash.** Robyn is
-an optional third backend. Use `ionbus-flapi[all,robyn]` with pip for all
+Robyn is an optional third backend. Use `ionbus-flapi[all,robyn]` with pip for all
 three servers and Dash. See [why Robyn is separate](#why-robyn-is-separate)
 for platform-specific commands.
 
@@ -44,10 +49,15 @@ the selected server and its dependencies.
 | `fastapi` with Dash | `ionbus-flapi-all` | `ionbus-flapi[fastapi-dash]` | FastAPI, Uvicorn, python-multipart, Dash, Flask and a2wsgi |
 | `robyn` (experimental) | `ionbus-flapi-robyn` where available | `ionbus-flapi[robyn]` | Robyn 0.88.x |
 | `robyn` with Dash (experimental) | `ionbus-flapi-robyn` plus `dash` where available | `ionbus-flapi[robyn,dash]` | Robyn, Dash and Flask |
-| `flask` or `fastapi` | `ionbus-flapi-all` | `ionbus-flapi[all]` | Flask, FastAPI, Dash and a2wsgi |
-| Any of the three | `ionbus-flapi-all` plus `ionbus-flapi-robyn` where available | `ionbus-flapi[all,robyn]` | Flask, FastAPI, Robyn, Dash and a2wsgi |
+| `flask` or `fastapi` | `ionbus-flapi-all` | `ionbus-flapi[all]` | Flask, Waitress, FastAPI, Dash, a2wsgi, Matplotlib and openpyxl |
+| Any of the three | `ionbus-flapi-all` plus `ionbus-flapi-robyn` where available | `ionbus-flapi[all,robyn]` | Everything in `all` plus Robyn |
 
-For example, to run with `app_type: fastapi`, choose one command below.
+For a smaller pip installation focused on the example server,
+`ionbus-flapi[example]` includes FastAPI with Dash, Matplotlib and openpyxl.
+It omits Waitress. Dash still brings in Flask. If you installed `all`,
+you can go straight to `python -m ionbus_flapi.setup_project my_demo --example`.
+
+For a basic FastAPI server without the example dependencies, choose one command below.
 For Pixi, configure the `ionbus` and `conda-forge` channels in your workspace.
 
 ```bash
@@ -57,10 +67,6 @@ pip install "ionbus-flapi[fastapi]"
 ```
 
 ### Why Robyn is separate
-
-The `all` bundle preserves the original Flask, FastAPI and Dash installation.
-Both package managers give it the same meaning so you can move an environment
-between pip and Conda without changing which servers it includes.
 
 Robyn requires a compiled binary for the target OS, CPU and Python version.
 The Flapi Conda metapackage is architecture-independent, but its Robyn

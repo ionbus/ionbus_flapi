@@ -8,7 +8,8 @@ fallbacks](dev/arm64.md). Windows 11 can run the Intel Windows Pixi
 environment under x64 emulation. Keep package installation binary-only.
 
 The pip `[all]` extra and Conda `ionbus-flapi-all` install Flask, FastAPI
-and Dash. Robyn stays opt-in because its binaries are platform-specific.
+and Dash, plus Matplotlib and openpyxl for the example server.
+Robyn stays opt-in because its binaries are platform-specific.
 For all three backends and Dash, see the [installation options](INSTALL.md#why-robyn-is-separate).
 The `flapi_312` development environment includes Robyn.
 
@@ -624,7 +625,7 @@ for working patterns. Start with `Forms` for dependent suggestions and
 
 ## Local browser assets
 
-For the complete example server, install `ionbus-flapi[example]` and run
+With the recommended `all` bundle, run
 `python -m ionbus_flapi.setup_project my_demo --example`. Run
 `python app.py config/local.yaml` inside `my_demo`. This includes the
 seven example groups and sample data. Setup works offline. Browsers use

@@ -5,8 +5,10 @@ interactive grids, add forms and charts, or stream live updates.
 
 ## Installation
 
-**We recommend the `all` bundle.** It includes FastAPI, Flask and Dash.
-Both quick starts default to FastAPI. Robyn is a separate install.
+**We recommend the `all` bundle.** One install covers both quick starts.
+It includes FastAPI, Flask and Dash, plus two packages for the example
+server. Matplotlib draws the sample charts and openpyxl creates the
+Excel report. Both projects default to FastAPI. Robyn is available separately.
 
 ```bash
 python -m pip install "ionbus-flapi[all]"
@@ -22,10 +24,8 @@ want to create your project. Both servers use port 5080 by default.
 ### Copy the example server
 
 Start here to explore working grids, forms, charts and live dashboards.
-The first command adds the example dependencies, Matplotlib and openpyxl.
 
 ```bash
-python -m pip install "ionbus-flapi[example]"
 python -m ionbus_flapi.setup_project my_demo --example
 cd my_demo
 python app.py config/local.yaml

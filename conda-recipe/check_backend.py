@@ -11,6 +11,9 @@ assert get_flapi().server_type().lower() == backend
 expected = {"flask", "fastapi"} if package == "all" else {backend}
 for other in {"flask", "fastapi", "robyn"} - expected:
     assert find_spec(other) is None, f"Unexpected {other} in {package}"
+if package == "all":
+    for module in ("matplotlib", "openpyxl"):
+        assert find_spec(module) is not None, f"Missing {module} in {package}"
 if package in {"all", "flask-dash"}:
     assert get_flapi().supports_dash
 else:
