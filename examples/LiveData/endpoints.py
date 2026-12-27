@@ -528,18 +528,27 @@ def live_tree_endpoint() -> FlapiPage:
         objects=[
             HtmlComponent(
                 html=(
-                    "<p>Expand either account to see its holdings. Select a "
-                    "holding and watch its value and the account total change. "
-                    "Collapse the account and its total keeps updating.</p>"
+                    "<p>Expand <b>Growth</b> and select AAPL. Leave "
+                    "<b>Income</b> collapsed and watch both totals change. "
+                    "Pause for a few seconds, then resume. Your selection "
+                    "should stay in place as the queued prices replay.</p>"
                 )
             ),
             tree,
             HtmlComponent(
                 html=(
-                    "<p><b>How it works</b> &mdash; The page loads the hierarchy "
-                    "once. Each <code>tree_grid</code> event sends just the row "
-                    "ID and value. Account-specific IDs distinguish the two "
-                    "AAPL positions. The server calculates the parent totals.</p>"
+                    "<details><summary>How do both AAPL holdings "
+                    "update independently?</summary>"
+                    "<p>Each <code>tree_grid</code> event distinguishes "
+                    "<code>Growth-AAPL</code> from <code>Income-AAPL</code>. "
+                    "The server sends both account totals in the same batch. "
+                    "The tree updates existing rows in place.</p>"
+                    "<p>In your demo’s <code>LiveData/endpoints.py</code>, "
+                    "change Growth's AAPL quantity in <code>_HOLDINGS</code>. "
+                    "Restart the server and reload. Only Growth's share count "
+                    "should change. See the live tree walkthrough in "
+                    "<code>README.md</code> for a fixed-price test.</p>"
+                    "</details>"
                 )
             ),
         ],

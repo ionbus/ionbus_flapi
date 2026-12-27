@@ -2,23 +2,27 @@
 
 ## Proposed development order
 
-1. [Live feed status and missed update detection](#1-live-feed-reliability)
-2. [Optional checksums for live tables](#2-table-verification)
-3. [Single-user grid editing](#3-single-user-editing)
-4. [Collaborative grid editing](#4-collaborative-editing)
-5. [Synchronized dashboard pause and replay](#5-live-dashboards)
-6. [CSV and Excel downloads](#6-downloads)
-7. [Saved grid settings](#7-grid-settings)
-8. [Insert, move and delete rows in live trees](#8-dynamic-trees)
-9. [Background jobs with progress tracking](#9-background-jobs)
-10. [Server-side pagination](#10-server-side-pagination)
-11. [Caddy and Nginx deployment support](#11-deployment)
+| Done | Step | Work |
+|:---:|---:|---|
+| ☑ | A | [Live tree tutorial](examples/README.md#live-tree-grid) |
+| ☐ | B | [Live plots tutorial](examples/README.md#live-plots) |
+| ☐ | C | [One form controlling two grids and a chart](ROADMAP_DESIGN.md#tutorials-and-forms) |
+| ☐ | 1 | [Live feed status and missed update detection](#1-live-feed-reliability) |
+| ☐ | 2 | [Optional checksums for live tables](#2-table-verification) |
+| ☐ | 3 | [Single-user grid editing](#3-single-user-editing) |
+| ☐ | 4 | [Collaborative grid editing](#4-collaborative-editing) |
+| ☐ | 5 | [Synchronized dashboard pause and replay](#5-live-dashboards) |
+| ☐ | 6 | [CSV and Excel downloads](#6-downloads) |
+| ☐ | 7 | [Saved grid settings](#7-grid-settings) |
+| ☐ | 8 | [Insert, move and delete rows in live trees](#8-dynamic-trees) |
+| ☐ | 9 | [Background jobs with progress tracking](#9-background-jobs) |
+| ☐ | 10 | [Server-side pagination](#10-server-side-pagination) |
+| ☐ | 11 | [Caddy and Nginx deployment support](#11-deployment) |
+
+A–C use existing features. Steps 1–11 add new capabilities.
+Change ☐ to ☑ when the work is verified.
 
 ## Details
-
-**First, using existing features** · Turn the [live tree](examples/README.md#live-tree-grid)
-and [live plots](examples/README.md#live-plots) into tutorials. Add a form
-that controls two grids and a chart. [Tutorial plan (D1, E1)](ROADMAP_DESIGN.md#tutorials-and-forms)
 
 ### 1. Live feed reliability
 

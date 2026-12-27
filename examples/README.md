@@ -66,24 +66,56 @@ trace arrays. For candles, send `ohlc_plot` with `open`, `high`, `low` and
 
 ## Live tree grid
 
-Open the [live tree](http://127.0.0.1:5080/Example_Flapi/LiveData/live_tree).
-Expand Growth, select AAPL and leave Income collapsed. The selection stays
-put and both account totals change. Expand Income to see its AAPL holding.
+**Goal** — Update a holding and its parent total without rebuilding the
+tree or moving the selection. This example generates prices locally.
 
-`_positions` creates the initial DataFrame. Its `id` and `parent` columns
-define the hierarchy. Each subsequent message can change just one cell.
+### Try it
+
+1. Open the [live tree](http://127.0.0.1:5080/Example_Flapi/LiveData/live_tree).
+   Expand Growth and select AAPL. Leave Income collapsed.
+2. Watch Growth and Income change every half second. Expand Income.
+   Both accounts own AAPL, but Growth holds 40 shares and Income holds 15.
+3. Click **Pause**, wait a few seconds and click **Resume**. The page
+   replays the queued prices. Check that your selection stays in place.
+
+### Trace one price change
+
+Open [LiveData/endpoints.py](LiveData/endpoints.py). `initialize()`
+registers `live_tree_endpoint()`. The endpoint builds a DataFrame from
+`_positions()` and subscribes to the `positions` channel. The tree uses
+`id` for row identity and `parent` for the account each holding belongs to.
+
+Try this from a Python prompt in the generated project directory.
+It uses fixed prices so you can check the arithmetic without a running server.
 
 ```python
-_esm.broadcast_event("positions", {
-    "MessageType": "tree_grid",
-    "GridName": "Holdings",
-    "UpdateId": "id",
-    "Rows": [{"id": "Growth-AAPL", "Value": 7200.00}],
-})
+from LiveData.endpoints import _stock_prices, _tree_update
+
+prices = dict.fromkeys(_stock_prices, 10.0)
+prices["AAPL"] = 11.0
+message = _tree_update(prices)
+values = {row["id"]: row["Value"] for row in message["Rows"]}
+print(values["Growth-AAPL"], values["Growth"])  # 440.0 1290.0
+print(values["Income-AAPL"], values["Income"])  # 165.0 865.0
 ```
 
-Use a stable, unique key per holding. AAPL alone would identify two rows.
-The server computes account totals in `_positions` and sends them as
-separate rows in the same batch. The client updates existing cells only.
-Unknown IDs are ignored. Adding, removing or moving branches requires
-rebuilding the hierarchy.
+The background thread sends that same kind of message on each tick.
+
+```python
+_esm.broadcast_event("positions", _tree_update(_stock_prices))
+```
+
+The channel must match the page subscription. In each `tree_grid` message,
+`GridName` matches the component name (`Holdings`) and `UpdateId` matches
+the tree key (`id`). The server sends parent totals in the same batch as
+the holdings, so collapsed accounts stay current.
+
+### Change one setting
+
+In your writable demo copy, change Growth's AAPL quantity in `_HOLDINGS`
+from 40 to 50. Restart the server and refresh the page. Growth should
+show 50 shares and Income should still show 15. At the fixed prices above,
+Growth now totals 1,400 and Income still totals 865.
+
+Keep each row ID unique. AAPL alone would match two rows. Unknown IDs are
+ignored, and adding, removing or moving branches requires rebuilding the tree.
