@@ -107,6 +107,7 @@ def test_build_includes_examples():
         settings = tomllib.load(config)["tool"]["ionbus-build"]
     included = selected(ROOT, settings)
     expected = {
+        "stream_client.js",
         "examples/app.py",
         "examples/README.md",
         "examples/local.yaml",

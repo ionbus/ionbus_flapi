@@ -10,6 +10,9 @@ LiveData/live_plots
 LiveData/live_tree
     Update holdings and their account totals without rebuilding a tree.
 
+LiveData/verified_pnl
+    Detect an incorrect position even when the total is unchanged.
+
 LiveData/l2_book
     A page showing live L2 order book data for BTCUSD.
 """
@@ -40,6 +43,8 @@ from ionbus_flapi import (
     register_shutdown_callback,
 )
 from ionbus_utils.logging_utils import logger
+
+from .verified_pnl import VerifiedPnL
 
 MODULE_NAME = "LiveData"
 HTML_DESCRIPTION = """<li>Live data streaming with Server-Sent Events.</li>
@@ -85,7 +90,7 @@ def _cleanup() -> None:
     logger.info("LiveData: Cleanup complete.")
 
 
-def _data_generation_thread() -> None:
+def _data_generation_thread(pnl: VerifiedPnL) -> None:
     """Background thread that generates live price updates."""
     bar: list[float] = []
     while not is_shutting_down():
@@ -131,6 +136,8 @@ def _data_generation_thread() -> None:
         # Each page subscribes to one channel.
         _esm.broadcast_event("prices", [grid_msg, ts_msg])
 
+        if "verified_pnl" in channels:
+            pnl.publish(_stock_prices["AAPL"])
         if "plots" in channels:
             price = round(_stock_prices["AAPL"], 2)
             bar.append(price)
@@ -169,8 +176,9 @@ def initialize() -> None:
     )
     _esm.register(flapi_app)
 
+    pnl = VerifiedPnL(_esm)
     _data_thread = threading.Thread(
-        target=_data_generation_thread, daemon=True
+        target=_data_generation_thread, args=(pnl,), daemon=True
     )
     _data_thread.start()
     logger.info("LiveData: Started price data thread")
@@ -193,6 +201,13 @@ def initialize() -> None:
         "live_tree",
         live_tree_endpoint,
         ep_description="Update holdings and account totals in a live tree.",
+    )
+
+    register_endpoint(
+        MODULE_NAME,
+        "verified_pnl",
+        pnl.page,
+        ep_description="Detect a bad position with a full-table checksum.",
     )
 
     # ===================
@@ -448,23 +463,37 @@ def live_plots_endpoint() -> FlapiPage:
             HtmlComponent(
                 html=(
                     "<h3>Last 120 prices</h3>"
-                    "<p>Each half-second tick adds a point. Pause for a few "
-                    "seconds, then Resume to fill in the missing ticks.</p>"
+                    "<p>Each half-second tick adds one AAPL price. "
+                    "Pause for ten seconds, then resume to watch the "
+                    "queued prices replay at their original timestamps.</p>"
                 )
             ),
             PlotlyComponent(line, name="PriceLine"),
             HtmlComponent(
                 html=(
                     "<h3>Last 30 candles</h3>"
-                    "<p>Each candle shows the open, high, low and close of four "
-                    "ticks. Hover over a candle to inspect its values.</p>"
-                    "<p><b>How it works</b> &mdash; The plots channel sends "
-                    "<code>line_plot</code> and <code>ohlc_plot</code> events. "
-                    "<code>PlotName</code> picks the chart and the point's "
-                    "<code>name</code> picks the trace.</p>"
+                    f"<p>Each candle groups {TICKS_PER_CANDLE} prices. "
+                    "Pause and hover over the latest candle. Its close "
+                    "matches the line price at the same time.</p>"
                 )
             ),
             PlotlyComponent(candles, name="PriceBars"),
+            HtmlComponent(
+                html=(
+                    "<details><summary>How does one feed update both "
+                    "charts?</summary>"
+                    "<p>Each tick sends a <code>line_plot</code> event. "
+                    "The last tick in a group also sends an "
+                    "<code>ohlc_plot</code> event with the first, highest, "
+                    "lowest and last prices. <code>PlotName</code> selects "
+                    "the chart and <code>name</code> selects the trace.</p>"
+                    "<p>In <code>LiveData/endpoints.py</code>, "
+                    "change <code>TICKS_PER_CANDLE</code> and restart. "
+                    "The line keeps its pace. Try the four fixed prices in "
+                    "the live plots tutorial in <code>README.md</code>.</p>"
+                    "</details>"
+                )
+            ),
         ],
     )
 

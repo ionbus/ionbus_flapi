@@ -28,6 +28,8 @@ def test_bundled_example(tmp_path, monkeypatch):
     )
     main()
     guide = (project / "README.md").read_text(encoding="utf-8")
+    assert "http://127.0.0.1:8123/Demo/Forms/AccountReport" in guide
+    assert "http://127.0.0.1:8123/Demo/LiveData/verified_pnl" in guide
     assert "http://127.0.0.1:8123/Demo/LiveData/live_tree" in guide
     assert "http://127.0.0.1:8123/Demo/LiveData/live_plots" in guide
     assert (project / "static/base.css").exists()
@@ -35,6 +37,8 @@ def test_bundled_example(tmp_path, monkeypatch):
     for name in (
         "app.py",
         "Forms/endpoints.py",
+        "Forms/account_report.py",
+        "LiveData/verified_pnl.py",
         "sampleData/l2Frames.pkl.gz",
         "sampleData/equity.parquet",
         "sampleData/to_color_data.parquet",

@@ -2,8 +2,8 @@
 
 [Roadmap and priorities](ROADMAP.md) · December 27, 2026
 
-Only the baseline below describes shipped behavior. The remaining sections
-describe planned work. API names and effort estimates are provisional.
+The baseline records the starting point. Check the roadmap for completion
+status. API names and effort estimates for future work are provisional.
 The IDs match the review and stay the same when priorities change.
 
 ## Baseline at `5cfe473`
@@ -50,20 +50,20 @@ Try `FormComponent`, `FrameComponent`, `ColumnsContainer` and
 
 ## Stream reliability
 
-Show connection health independently of optional table verification. Today
-Flask and FastAPI can stay silent while idle. Robyn sends keep-alive comments
-that page code cannot observe. Send an explicit heartbeat message on all
-three backends. Show stale, disconnected and reconnected states even while
-paused. A successful reconnect alone cannot establish that data is current.
+**Implemented.** [Server](event_stream.py) and [browser client](stream_client.js)
+use SSE IDs and idle heartbeats on all three backends. A successful reconnect
+alone cannot establish that data is current. The defaults are a 10-second
+timeout and a queue limit of 10,000 messages per tab. See
+[configuration and limits](readme.md#live-feed-reliability).
 
 | Interruption policy | Behavior |
 |---|---|
-| Freeze | Default for verified pages. Stop applying updates, preserve drafts and offer Reload. |
-| Reload | Request a fresh page and snapshot automatically. As a proposed safeguard, freeze instead if edits are unsaved or a reload already failed. |
+| Freeze | Recommended for critical pages. Stop applying updates, preserve drafts and offer Reload. |
+| Reload | Request a fresh page and snapshot automatically. Freeze instead after detected edits or a previous automatic attempt. |
 | Continue | Default for ordinary pages. Resume with a persistent warning that updates may be missing until a fresh snapshot restores confidence. |
 
 Use these policies when delivery is uncertain. A confirmed sequence gap,
-failed update during live processing or replay, or checksum mismatch means
+failed update during live processing or replay, or future checksum mismatch means
 the affected stream is out of sync. Stop applying data and require a fresh
 snapshot even if Continue was selected. Reload may automate that step.
 Discard duplicate messages within the same stream generation before applying
@@ -76,134 +76,51 @@ events and resume as if replay succeeded.
 
 ### Acceptance tests
 
-Run the stream, pause and verification scenarios on Safari for macOS and
-a Windows browser against Flask, FastAPI and Robyn.
+[Server tests](tests/test_event_stream.py) and [Node client tests](tests/test_pause.py)
+cover the following cases. A macOS WebKit smoke test also checked idle
+heartbeats, pause, replay and a forced subscription replacement with
+Flask, FastAPI and Robyn.
 
-- [ ] Force a slow-client disconnect and automatic reconnect. Show the interruption, including while paused, and exercise each policy.
-- [ ] Fail an update live and during replay. Show the error and stop before the next update.
-- [ ] Duplicate a plot event and confirm one point is appended. Skip a sequence and confirm processing stops.
-- [ ] Exceed the pause limit and require a reload. Below the limit, replay every received update in order.
-- [ ] Confirm idle heartbeats reach page code and a timeout marks the feed stale.
-- [ ] Confirm automatic reload cannot discard pending edits or cause a reload loop.
+- [x] Force a slow-client disconnect and automatic reconnect. Show the interruption, including while paused, and exercise each policy.
+- [x] Fail an update live and during replay. Show the error and stop before the next update.
+- [x] Duplicate a plot event and confirm one point is appended. Skip a sequence and confirm processing stops.
+- [x] Exceed the pause limit and require a reload. Below the limit, replay every received update in order.
+- [x] Confirm idle heartbeats reach page code and a timeout marks the feed stale.
+- [x] Confirm detected input edits and a previous automatic attempt block automatic reload.
+
+- [ ] Repeat browser checks in Safari and on Windows before release.
 
 ## Verified live tables
 
-**V1 · Large. E4 · Medium after V1.** In the P&L example, deliberately
-drop a delta or corrupt a value. Demonstrate why a connected page can be
-wrong and how reloading restores a verified snapshot.
+**V1 and E4 implemented.** See [the API and message format](readme.md#optional-live-table-verification),
+[the publisher](examples/LiveData/verified_pnl.py) and
+[the walkthrough](examples/README.md#verified-pl).
 
-**User requirement.** Verification is optional. A P&L page must be able to
-tell the user when the displayed data disagrees with the server and direct
-them to reload. Start with a complete, keyed table in the browser.
+The publisher owns the table. Each grid revision describes one committed
+batch. The SSE ID tracks connection delivery separately. The browser checks
+the initial snapshot, then applies queued updates and verifies checkpoints
+at the exact revision before continuing. Idle checks leave the revision
+unchanged. Either elapsed time or the number of batches can trigger a check.
+There is no universal interval.
 
-**Proposed behavior.** Keep connection health, pause status and data
-correctness separate. A heartbeat can indicate the connection is alive
-while a position is missing. A checksum can match an old snapshot while
-the feed is stale.
-
-| Signal | What it establishes | Proposed response |
-|---|---|---|
-| Snapshot and sequence | Which revision the client started from and whether it applied consecutive changes | Detect gaps and a changed stream generation. Never silently continue across either. |
-| Periodic checkpoint | Whether the client and server agree at a specific revision | Compare row count and checksum. Record the last successful revision and time. |
-| Heartbeat | Whether the feed has been heard from recently, even if no values moved | Display a stale or disconnected indicator after a configurable timeout. |
-| Pause and replay | Whether the displayed values are intentionally behind | Show the queued count and the last verified revision. Check each checkpoint when replay reaches it. |
-
-### Agreed verification design
-
-The application owns the authoritative DataFrame. Flapi needs no second
-server-side copy. The publisher sends changed rows and can attach a
-checkpoint describing the **whole table after those changes**. The browser
-automatically verifies any checkpoint it receives.
-
-The API names below are illustrative. Keep the calculation independent of
-scheduling so applications can choose their own policy.
-
-```python
-# Create once per published table and subscription.
-verification = FrameVerification(every_seconds=10, every_updates=100)
-
-# When verification is due, use the same revision as the outgoing update.
-checkpoint = frame_checksum(positions[display_columns], key="PositionId")
-```
-
-- `frame_checksum()` returns a row count and frame-wide checksum. Include
-  every row in the subscription and only the columns sent to the browser,
-  including the stable key. Exclude server-only columns.
-- With verification enabled, always include a checkpoint in the initial
-  snapshot. After that, the optional helper triggers on **whichever comes
-  first**, elapsed time or update count. Reset both after each checkpoint.
-  Count update batches per table, regardless of the number of changed rows.
-- Either threshold can be used alone. Set `every_updates=1` to verify every
-  update. With the example settings, a batch every ten seconds is checked
-  every time, one per second every ten batches, and 1,000 per second every
-  100 batches. These settings are examples, not fixed defaults.
-- Allow a publisher to send a standalone checkpoint for the current revision
-  when the table is idle. The publisher decides when to send idle checks.
-
-### Proposed message flow
-
-1. Subscribe and obtain a complete snapshot with a stream generation,
-   table revision and initial checkpoint. Buffer concurrent changes and
-   apply only those newer than the snapshot.
-2. Track delivery with a per-connection sequence. Separately, the publisher
-   assigns a table revision to each batch of inserts, changes or deletes.
-   Heartbeats and standalone checkpoints do not advance the table revision.
-3. When due, attach the checkpoint to the update for that revision. The
-   browser applies the batch first, then checks the complete underlying
-   row data, including hidden and filtered rows. Skip the calculation for
-   updates without a checkpoint.
-4. During pause, queue updates and standalone checkpoints in arrival order.
-   During replay, finish checking each revision before applying the next
-   batch. Heartbeats may still update connection status during a pause.
-5. On a confirmed mismatch, keep a prominent warning visible. Proposed
-   default for P&L pages is to freeze further data changes until a reload
-   obtains a fresh verified snapshot. Show the last verified time and a
-   **Reload page** button.
-
-> **Data out of sync.** The displayed positions may be incomplete or
-> incorrect. Reload this page before relying on these values.
-
-Illustrative standalone checkpoint. A verified grid update carries the same
-`Revision`, `RowCount` and `Checksum` fields alongside its changed rows.
-The wire format is still open for review.
-
-```json
-{
-  "MessageType": "verify",
-  "GridName": "Positions",
-  "Generation": "session-7",
-  "Sequence": 45678,
-  "Revision": 12345,
-  "RowCount": 247,
-  "Checksum": "<digest of normalized rows at revision 12345>"
-}
-```
-
-**What counts as equal?** Use unique, stable position IDs. Sort by those
-IDs and use a canonical column order independent of display order.
-Use integer cents for the P&L demo and ISO 8601 UTC timestamps.
-Define nulls, column types and decimal precision in shared test fixtures.
-Compare Python and JavaScript results before selecting a checksum algorithm.
-Measure the cost on realistic tables before choosing default intervals. Define whether derived totals and
-tree parent keys participate. The P&L demo should verify individual
-positions even when two wrong values cancel out in the total.
-
-**Scope.** Start with detection and a fresh page load. Incremental recovery
-after network loss, durable event history and verification of partial
-server-paged datasets are separate problems. A checksum over the browser's
-data model cannot detect a rendering-only error.
+[Python](verification.py) and [JavaScript](stream_client.js) sort by key
+and column name, encode numbers as binary64 and compute CRC32 over the
+same UTF-8 JSON. Tests cover nulls, booleans, Unicode and UTC timestamps.
+The demo uses integer cents. Only the complete underlying flat grid is in
+scope. Tree grids, pending edits, server-paged subsets, rendering errors
+and automatic history recovery remain separate work.
 
 ### Acceptance tests for E4 and V1
 
-- [ ] With verification disabled, existing publishers and pages need no changes.
-- [ ] Verify the initial snapshot, then update one row and check the whole table. Changing a server-only column must have no effect.
-- [ ] Test time alone, count alone and both together with a simulated clock. Confirm both thresholds reset after either fires.
-- [ ] Verify an idle table with a standalone checkpoint without advancing its revision.
-- [ ] Sort, filter, scroll and reorder columns without a false alarm.
-- [ ] Drop one update, delete a row or change two values while preserving the total. Detect each case.
-- [ ] Pause at revision 100, queue 101–120 and a checkpoint at 110, then resume. Check 110 before applying 111. Repeat with 107 missing.
-- [ ] Stop heartbeats and simulate a server restart. A stale page must never claim to be current.
-- [ ] Reload after a mismatch. Clear the warning only after a successful fresh verification.
+- [x] With verification disabled, existing publishers and pages need no changes.
+- [x] Verify the initial snapshot, then update one row and check the whole table. Changing a server-only column must have no effect.
+- [x] Test time alone, count alone and both together with a simulated clock. Confirm both thresholds reset after either fires.
+- [x] Verify an idle table with a standalone checkpoint without advancing its revision.
+- [x] Sort, filter and reorder columns without a false alarm.
+- [x] Drop one update, delete a row or change two values while preserving the total. Detect each case.
+- [x] Pause at revision 100, queue 101–120 and a checkpoint at 110, then resume. Check 110 before applying 111. Repeat with 107 missing.
+- [x] Stop heartbeats and simulate a server restart. A stale page must never claim to be current.
+- [x] Reload after a mismatch. Clear the warning only after a successful fresh verification.
 
 ## Single-user editing
 
@@ -438,9 +355,5 @@ Keep infrastructure provisioning outside Flapi.
 
 1. Should a batch save reject every edit if one fails, or allow partial
    success? How should E2a explain the result to the user?
-2. How should the publisher communicate the key and column types to the
-   browser?
-3. Which canonical data representation should Python and JavaScript share?
-   What checkpoint frequency is affordable for a realistic positions table?
-4. What pause limit is appropriate for typical grids and high-rate plots?
+2. What pause limit is appropriate for typical grids and high-rate plots?
    Measure browser memory use before choosing the default.

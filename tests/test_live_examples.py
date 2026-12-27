@@ -48,3 +48,25 @@ def test_tree_stream_without_pause():
     assert 'else if (msg.MessageType == "tree_grid")' not in js
     assert 'if (msg.MessageType == "tree_grid")' in js
     assert 'jqxTreeGrid("setCellValue"' in js
+
+
+def test_live_plot_tutorial_with_two_ticks(monkeypatch):
+    monkeypatch.setattr(live, "TICKS_PER_CANDLE", 2)
+    page = live.live_plots_endpoint()
+    assert page.stream == (live._esm, "plots")
+    assert any(
+        "Each candle groups 2 prices" in obj.html
+        for obj in page.objects
+        if isinstance(obj, live.HtmlComponent)
+    )
+    now = dt.datetime(2026, 1, 1, 10, 30)
+    assert len(live._plot_updates(now, [10])) == 1
+    fields = ("open", "high", "low", "close")
+    for prices, expected in [
+        ([10, 12], (10, 12, 10, 12)),
+        ([8, 11], (8, 11, 8, 11)),
+    ]:
+        line, candle = live._plot_updates(now, prices)
+        point = candle["Points"][0]
+        assert line["Points"][0]["y"] == point["close"]
+        assert tuple(point[k] for k in fields) == expected

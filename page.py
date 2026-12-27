@@ -320,13 +320,6 @@ class FlapiPage:
             if hasattr(obj, "set_requirements"):
                 obj.set_requirements()
 
-        # If streaming is enabled, add pause button HTML to objects
-        if self.stream:
-            esm, _ = self.stream
-            from ionbus_flapi.components.base import HtmlComponent
-
-            self.objects.append(HtmlComponent(html=esm.html()))
-
     def _get_document_ready_js(self) -> str:
         """Collect document ready JavaScript from all components."""
         js_parts = []
@@ -401,6 +394,7 @@ class FlapiPage:
     {_jump_to_dropdown()}
     <h1>{self.title}</h1>
     {self._get_refresh_script()}
+    {self.stream[0].html() if self.stream else ""}
     {self._get_body()}
     {self._get_document_ready_js()}
     {_theme_toggle_button(self._theme) if self.theme_toggle else ""}

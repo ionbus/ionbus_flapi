@@ -22,6 +22,8 @@ from ionbus_flapi import (
 from ionbus_utils.general import timestamped_unique_id
 from ionbus_utils.logging_utils import logger
 
+from .account_report import account_report
+
 MODULE_NAME = "Forms"
 HTML_DESCRIPTION = """<li> Form endpoints demonstrating FormComponent.
 """
@@ -70,6 +72,13 @@ def initialize() -> None:
         html_form,
         ep_description="""A simple HTML Form with several different
         form elements.""",
+    )
+
+    register_endpoint(
+        MODULE_NAME,
+        "AccountReport",
+        account_report,
+        ep_description="Filter two grids and a chart with one form.",
     )
 
     # Javascript forms

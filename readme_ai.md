@@ -478,7 +478,17 @@ updates. Escape any user-supplied text before inserting it.
 
 With `include_pause=True`, the browser buffers received messages in memory
 during a pause and replays them in order on resume. The queue lasts only
-for the current page and does not recover network gaps.
+for the current page and does not recover network gaps. Configure
+`max_pending` (10,000 events per tab), `stale_after` (10 seconds) and
+`on_disconnect` (`"continue"`, `"freeze"` or `"reload"`) on the manager.
+Choose `"freeze"` for critical displays and unsaved edits. See
+[live feed reliability](readme.md#live-feed-reliability).
+
+For a complete, read-only flat table, use `FrameComponent(verify_key=...,
+revision=...)`, increment `Revision` per batch, and attach
+`frame_checksum(full_frame, key=...)` when `FrameVerification.due()`
+returns true. See [live table verification](readme.md#optional-live-table-verification)
+and [the publisher example](examples/LiveData/verified_pnl.py).
 
 ### EventStreamTypes
 

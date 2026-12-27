@@ -1,16 +1,24 @@
 """Execute the generated stream client with deterministic timers."""
 
+import json
 import shutil
 import subprocess
 
+import pandas as pd
 import pytest
 
+from ionbus_flapi import frame_checksum, frame_records
 from ionbus_flapi.event_stream import EventStreamManager, EventStreamTypes
 
+pytestmark = pytest.mark.skipif(
+    not shutil.which("node"), reason="Requires Node.js"
+)
 
-@pytest.mark.skipif(not shutil.which("node"), reason="Requires Node.js")
-def test_pause_replays_mixed_updates_in_order():
-    manager = EventStreamManager("test", modes=sum(EventStreamTypes))
+
+def run_client(checks, *, setup="", **options):
+    manager = EventStreamManager(
+        "test", modes=sum(EventStreamTypes), **options
+    )
     harness = """
 const assert = require("assert").strict;
 const window = globalThis;
@@ -24,28 +32,64 @@ function flush() {
 // Force each replay batch to yield after one message.
 let now = 0;
 const performance = {now: () => now += 10};
-class EventSource {}
+let clock = 0;
+Date.now = () => clock;
+let watchdog;
+const setInterval = fn => { watchdog = fn; };
+const clearInterval = () => {};
+let reloads = 0;
+const location = {pathname:"/test", search:"", reload(){ reloads++; }};
+const storage = new Map();
+const sessionStorage = {
+    getItem:k=>storage.get(k), setItem:(k,v)=>storage.set(k,v),
+    removeItem:k=>storage.delete(k)
+};
+class EventSource {
+    close(){ this.closed = true; }
+    addEventListener(name, fn){ this[name] = fn; }
+}
 const elements = {
-    pauseStream: {}, streamStatus: {},
+    pauseStream: {}, streamStatus: {style:{}}, reloadStream: {},
     value: {set innerHTML(v) {seen.push(v);}},
     plot: {data: [{name: "test", x: []}]},
 };
-const document = {getElementById: id => elements[id]};
+const document = {
+    getElementById: id => elements[id],
+    addEventListener(k, fn){ this[k] = fn; }
+};
 const Plotly = {
     extendTraces(el, data) { seen.push((data.y || data.close)[0][0]); }
 };
 window.dataTable = [];
 const $ = () => ({
+    on() {},
     jqxGrid() { seen.push(dataTable[0]?.id || "deleted"); },
     jqxTreeGrid(method, key, field, value) {
         if (method === "getRow") return {};
         seen.push(value);
     }
 });
-"""
-    checks = """
-function send(msg) { eventSource.onmessage({data: JSON.stringify(msg)}); }
+let sequence = 0;
+function send(msg, id) {
+    const lastEventId = id || "abc:" + (++sequence);
+    eventSource.onmessage({data: JSON.stringify(msg), lastEventId});
+}
 const number = n => send({MessageType:"div", DivId:"value", Html:n});
+const toggleStream = () => elements.pauseStream.onclick();
+const status = () => elements.streamStatus.textContent;
+"""
+    if not manager.include_pause:
+        harness += "delete elements.pauseStream;\n"
+    subprocess.run(
+        ["node", "-"],
+        input=harness + setup + manager.javascript("/stream?id=abc") + checks,
+        text=True,
+        check=True,
+    )
+
+
+def test_pause_replays_mixed_updates_in_order():
+    run_client("""
 const grid = row => send({MessageType:"grid", GridName:"Table",
                           UpdateId:"id", Rows:[row]});
 number(1);
@@ -73,17 +117,241 @@ toggleStream();
 flush();
 number(10);
 assert.deepEqual(seen, [1,2,3,4,"deleted",5,6,7,8,9,10]);
-assert.equal(elements.streamStatus.textContent, "");
+assert.equal(elements.streamStatus.textContent, "Live");
 assert.equal(elements.pauseStream.textContent, "Pause");
 toggleStream();
 for (let i = 0; i < 3000; i++) number(i);
 toggleStream();
 flush();
 assert.deepEqual(seen.slice(11), Array.from({length:3000}, (_, i) => i));
+""")
+
+
+def test_heartbeat_and_connection_during_pause():
+    run_client("""
+toggleStream();
+number(1);
+clock = 9000;
+eventSource.heartbeat({lastEventId:"abc:1"});
+clock += 2000;
+watchdog();
+assert.match(status(), /Live.*Paused.*1 queued/);
+clock += 9000;
+watchdog();
+assert.match(status(), /stale.*Paused/);
+eventSource.onerror();
+assert.match(status(), /Disconnected.*1 queued/);
+eventSource.onopen();
+number(2);
+assert.match(status(), /Reconnected.*missing.*2 queued/);
+toggleStream();
+flush();
+assert.deepEqual(seen, [1,2]);
+assert.match(status(), /missing/);
+eventSource.heartbeat({lastEventId:"new:0"});
+assert.match(status(), /restarted.*Frozen/);
+assert.ok(eventSource.closed);
+""")
+
+
+def test_duplicate_plot_and_gap_without_pause():
+    run_client(
+        """
+const point = {MessageType:"line_plot", PlotName:"plot",
+               Points:[{name:"test", x:1, y:6}]};
+send(point, "abc:1");
+send(point, "abc:1");
+send(point, "abc:3");
+send(point, "abc:2");
+assert.deepEqual(seen, [6]);
+assert.match(status(), /Missing.*Frozen/);
+assert.equal(elements.reloadStream.hidden, false);
+""",
+        include_pause=False,
+    )
+
+
+@pytest.mark.parametrize("pause", [False, True])
+def test_failed_update_stops_processing(pause):
+    run_client(
+        ("toggleStream();" if pause else "")
+        + """
+number(1);
+send({MessageType:"div", DivId:"unknown"});
+number(2);
+if (elements.pauseStream.textContent === "Resume") toggleStream();
+flush();
+assert.deepEqual(seen, [1]);
+assert.match(status(), /failed.*Frozen/);
 """
-    subprocess.run(
-        ["node", "-"],
-        input=harness + manager.javascript("/stream") + checks,
-        text=True,
-        check=True,
+    )
+
+
+def test_async_plot_failure_stops_later_updates():
+    run_client("""
+Plotly.extendTraces = () => Promise.reject(Error("cannot plot"));
+send({MessageType:"line_plot", PlotName:"plot",
+      Points:[{name:"test", x:1, y:6}]});
+number(2);
+setImmediate(() => {
+    assert.deepEqual(seen, []);
+    assert.match(status(), /failed.*Frozen/);
+});
+""")
+
+
+def test_bounded_pause_queue():
+    run_client(
+        """
+toggleStream();
+number(1); number(2);
+assert.match(status(), /2 queued/);
+number(3);
+toggleStream();
+flush();
+assert.match(status(), /limit.*Reload required/);
+assert.deepEqual(seen, []);
+""",
+        max_pending=2,
+    )
+
+
+@pytest.mark.parametrize(
+    "policy, before, expected",
+    [
+        ("freeze", "", 0),
+        ("reload", "", 1),
+        ("reload", "document.input();", 0),
+        ("reload", 'storage.set("flapi.reload:/test", "1");', 0),
+    ],
+)
+def test_interruption_guards(policy, before, expected):
+    run_client(
+        before
+        + """
+eventSource.onerror();
+eventSource.onopen();
+number(1);
+assert.ok(eventSource.closed);
+assert.match(status(), /Frozen/);
+assert.deepEqual(seen, []);
+"""
+        + f"assert.equal(reloads, {expected});",
+        on_disconnect=policy,
+    )
+
+
+def setup_grid(frame, revision=100):
+    snapshot = {
+        "GridName": "Table",
+        "UpdateId": "id",
+        "Revision": revision,
+        "Columns": list(frame.columns),
+        **frame_checksum(frame, key="id"),
+    }
+    return (
+        f"window.dataTable = {json.dumps(frame_records(frame))};\n"
+        f"window.flapiSnapshots = [{json.dumps(snapshot)}];\n"
+    )
+
+
+def test_initial_and_idle_checkpoints():
+    frame = pd.DataFrame(
+        {
+            "id": ["😀", "é", "a", "\uffff"],
+            "value": [None, -0.0, 0.1, -1.2e-7],
+            "flag": [False, True, True, False],
+            "when": [pd.Timestamp("2026-01-01"), pd.NaT, pd.NaT, pd.NaT],
+        }
+    )
+    run_client(
+        """
+assert.match(status(), /verified at revision 100/);
+const check = {...flapiSnapshots[0], MessageType:"verify"};
+dataTable.reverse();
+dataTable[0].uid = "widget metadata";
+send(check);
+assert.ok(!eventSource.closed);
+dataTable.pop();
+send(check);
+assert.match(status(), /Data out of sync/);
+""",
+        setup=setup_grid(frame),
+    )
+
+
+@pytest.mark.parametrize("missing", [False, True])
+def test_replay_at_exact_revision(missing):
+    frame = pd.DataFrame({"id": [1, 2], "v": [100, 5]})
+    checks = ["toggleStream();"]
+    for i in range(101, 121):
+        if missing and i == 107:
+            continue
+        frame.at[0, "v"] = i
+        event = {
+            "MessageType": "grid",
+            "GridName": "Table",
+            "UpdateId": "id",
+            "Rows": [{"id": 1, "v": i}],
+            "Revision": i,
+        }
+        if i == 110:
+            event.update(frame_checksum(frame, key="id"))
+        checks.append(f"send({json.dumps(event)});")
+    checks.append("assert.equal(dataTable[0].v, 100);toggleStream();flush();")
+    if missing:
+        checks.append(
+            "assert.equal(dataTable[0].v,106);assert.ok(eventSource.closed);"
+        )
+    else:
+        checks.append(
+            "assert.equal(dataTable[0].v,120);assert.match(status(),/verified at revision 110/);"
+        )
+    frame.at[0, "v"] = 100
+    run_client("\n".join(checks), setup=setup_grid(frame))
+
+
+def test_offsetting_errors_and_bad_initial_snapshot():
+    frame = pd.DataFrame({"id": [1, 2], "v": [2, 3]})
+    setup = setup_grid(frame)
+    corrupt = "dataTable[0].v++; dataTable[1].v--;"
+    error = "assert.match(status(), /Data out of sync/); assert.ok(eventSource.closed);"
+    run_client(error, setup=setup + corrupt)
+    run_client(
+        corrupt
+        + 'send({...flapiSnapshots[0], MessageType:"verify"});'
+        + error,
+        setup=setup,
+    )
+
+
+def test_verified_page_freezes_on_disconnect_and_discards_older_deltas():
+    setup = setup_grid(pd.DataFrame({"id": [1], "v": [10]}))
+    run_client(
+        """
+send({MessageType:"grid", GridName:"Table", UpdateId:"id",
+      Rows:[{id:1, v:0}], Revision:99});
+assert.equal(dataTable[0].v, 10);
+eventSource.onerror();
+assert.ok(eventSource.closed);
+assert.match(status(), /Frozen.*last verified at revision 100/);
+""",
+        setup=setup,
+    )
+
+
+def test_checkpoint_after_insert_and_delete():
+    setup = setup_grid(pd.DataFrame({"id": [1], "v": [10]}))
+    expected = frame_checksum(pd.DataFrame({"id": [2], "v": [20]}), key="id")
+    run_client(
+        """
+send({MessageType:"grid", GridName:"Table", UpdateId:"id",
+      Rows:[{id:1, IsEmpty:"DELETE"}, {id:2, v:20}], Revision:101,
+      ..."""
+        + json.dumps(expected)
+        + """});
+assert.match(status(), /verified at revision 101/);
+assert.deepEqual(dataTable,[{id:2,v:20}]);
+""",
+        setup=setup,
     )

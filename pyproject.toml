@@ -106,7 +106,7 @@ anaconda_user = "ionbus"
 include_readmes = true
 exclude_directories = ["tests", "graphify-out", "conda-recipe"]
 include_files = [
-    "*.md", "dev/*.md", "py.typed",
+    "*.md", "dev/*.md", "py.typed", "stream_client.js",
     "examples/README.md", "examples/local.yaml",
     "examples/sampleData/*",
 ]

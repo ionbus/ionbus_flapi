@@ -5,10 +5,10 @@
 | Done | Step | Work |
 |:---:|---:|---|
 | ☑ | A | [Live tree tutorial](examples/README.md#live-tree-grid) |
-| ☐ | B | [Live plots tutorial](examples/README.md#live-plots) |
-| ☐ | C | [One form controlling two grids and a chart](ROADMAP_DESIGN.md#tutorials-and-forms) |
-| ☐ | 1 | [Live feed status and missed update detection](#1-live-feed-reliability) |
-| ☐ | 2 | [Optional checksums for live tables](#2-table-verification) |
+| ☑ | B | [Live plots tutorial](examples/README.md#live-plots) |
+| ☑ | C | [One form controlling two grids and a chart](examples/README.md#one-form-two-grids-and-a-chart) |
+| ☑ | 1 | [Live feed status and missed update detection](#1-live-feed-reliability) |
+| ☑ | 2 | [Optional checksums for live tables](#2-table-verification) |
 | ☐ | 3 | [Single-user grid editing](#3-single-user-editing) |
 | ☐ | 4 | [Collaborative grid editing](#4-collaborative-editing) |
 | ☐ | 5 | [Synchronized dashboard pause and replay](#5-live-dashboards) |
@@ -26,15 +26,16 @@ Change ☐ to ☑ when the work is verified.
 
 ### 1. Live feed reliability
 
-Show when a feed stalls, reconnects or skips an update. Make failures
-visible during pause and replay, too. Support Freeze, Reload and Continue
-with a warning. [Behavior and tests](ROADMAP_DESIGN.md#stream-reliability)
+Live pages report connection loss and stale feeds. Sequence gaps and
+failed updates freeze the display. [Configuration](readme.md#live-feed-reliability)
+and [test coverage](ROADMAP_DESIGN.md#stream-reliability). Verified in
+macOS WebKit on all three backends. Windows browser checks remain open.
 
 ### 2. Table verification
 
-Let publishers attach a checksum of the full table to selected updates.
-Demonstrate a P&L table that detects incorrect values and tells the user
-to reload. [Verification design (V1, E4)](ROADMAP_DESIGN.md#verified-live-tables)
+Publishers can attach a full-table checksum to selected updates.
+Try the [P&L demo](examples/README.md#verified-pl) to see a mismatch
+freeze the page and reload a verified snapshot. [Verification design (V1, E4)](ROADMAP_DESIGN.md#verified-live-tables)
 
 ### 3. Single-user editing
 

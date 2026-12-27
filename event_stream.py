@@ -7,11 +7,16 @@ Supports Flask, FastAPI and Robyn.
 from __future__ import annotations
 
 import json
+import math
 import queue
 import threading
 import time
+from collections.abc import Generator, Iterable
 from enum import IntEnum
-from typing import TYPE_CHECKING, Any, Callable, Generator, Iterable
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Callable
+from urllib.parse import parse_qs, urlsplit
+from uuid import uuid4
 
 from ionbus_utils.logging_utils import logger
 
@@ -41,7 +46,7 @@ class EventStreamTypes(IntEnum):
                 branch = "else if" if ret_str else "if"
                 ret_str += (
                     f'            {branch} (msg.MessageType == "{est.str()}") {{\n'
-                    f"                update_{est.str()}(msg);\n"
+                    f"                return update_{est.str()}(msg);\n"
                     f"            }}\n"
                 )
         return ret_str
@@ -63,7 +68,9 @@ _UPDATE_FUNCTIONS = {
             for (let i = 0; i < Rows.length; i++) {
                 let row = Rows[i];
                 let doDelete = row.IsEmpty === 'DELETE';
-                let found = dataArr.findIndex(d => d[UpdateId] == row[UpdateId]);
+                let found = dataArr.findIndex(d => msg.Revision === undefined
+                    ? d[UpdateId] == row[UpdateId]
+                    : d[UpdateId] === row[UpdateId]);
                 if (doDelete) {
                     if (found >= 0) {
                         dataArr.splice(found, 1);
@@ -108,20 +115,19 @@ _UPDATE_FUNCTIONS = {
             for (let l = 0; l < points.length; l++) {
                 let point = points[l];
                 let trace = graph.findIndex(e => e.name == point.name);
-                if (trace > -1) {
-                    let valIndex = traceList.findIndex(e => e == trace);
-                    if (valIndex == -1) {
-                        traceList.push(trace);
-                        xVals.push([point.x]);
-                        yVals.push([point.y]);
-                    }
-                    else {
-                        xVals[valIndex].push(point.x);
-                        yVals[valIndex].push(point.y);
-                    }
+                if (trace < 0) throw new Error("Unknown plot trace");
+                let valIndex = traceList.findIndex(e => e == trace);
+                if (valIndex == -1) {
+                    traceList.push(trace);
+                    xVals.push([point.x]);
+                    yVals.push([point.y]);
+                }
+                else {
+                    xVals[valIndex].push(point.x);
+                    yVals[valIndex].push(point.y);
                 }
             }
-            Plotly.extendTraces(graphDiv, {x:xVals, y:yVals}, traceList,
+            const updated = Plotly.extendTraces(graphDiv, {x:xVals, y:yVals}, traceList,
                                 msg.MaxPoints);
             let maxWidth = msg.MaxWidth || 500;
             let currleft = -1;
@@ -133,8 +139,11 @@ _UPDATE_FUNCTIONS = {
                 currright = Math.max(currright, new Date(graph[t].x[graph[t].x.length-1]));
             }
             if (currleft != -1) {
-                Plotly.relayout(graphDiv,{ xaxis: { range: [currleft, currright] } });
+                return Promise.resolve(updated).then(() =>
+                    Plotly.relayout(graphDiv, {xaxis: {range: [currleft, currright]}})
+                );
             }
+            return updated;
         }
 """,
     EventStreamTypes.OHLC_PLOT: """        function update_ohlc_plot(msg) {
@@ -146,26 +155,25 @@ _UPDATE_FUNCTIONS = {
             for (let l = 0; l < points.length; l++) {
                 let point = points[l];
                 let trace = graph.findIndex(e => e.name == point.name);
-                if (trace > -1) {
-                    let valIndex = traceList.findIndex(e => e == trace);
-                    if (valIndex == -1) {
-                        traceList.push(trace);
-                        xVals.push([point.x]);
-                        openVals.push([point.open]);
-                        highVals.push([point.high]);
-                        lowVals.push([point.low]);
-                        closeVals.push([point.close]);
-                    }
-                    else {
-                        xVals[valIndex].push(point.x);
-                        openVals[valIndex].push(point.open);
-                        highVals[valIndex].push(point.high);
-                        lowVals[valIndex].push(point.low);
-                        closeVals[valIndex].push(point.close);
-                    }
+                if (trace < 0) throw new Error("Unknown plot trace");
+                let valIndex = traceList.findIndex(e => e == trace);
+                if (valIndex == -1) {
+                    traceList.push(trace);
+                    xVals.push([point.x]);
+                    openVals.push([point.open]);
+                    highVals.push([point.high]);
+                    lowVals.push([point.low]);
+                    closeVals.push([point.close]);
+                }
+                else {
+                    xVals[valIndex].push(point.x);
+                    openVals[valIndex].push(point.open);
+                    highVals[valIndex].push(point.high);
+                    lowVals[valIndex].push(point.low);
+                    closeVals[valIndex].push(point.close);
                 }
             }
-            Plotly.extendTraces(graphDiv,{
+            const updated = Plotly.extendTraces(graphDiv,{
                 x:xVals, open:openVals, high:highVals, low:lowVals, close:closeVals
             }, traceList, msg.MaxPoints);
             let maxWidth = msg.MaxWidth || 500;
@@ -178,77 +186,19 @@ _UPDATE_FUNCTIONS = {
                 currright = Math.max(currright, new Date(graph[t].x[graph[t].x.length-1]));
             }
             if (currleft != -1) {
-                Plotly.relayout(graphDiv,{ xaxis: { range: [currleft, currright] } });
+                return Promise.resolve(updated).then(() =>
+                    Plotly.relayout(graphDiv, {xaxis: {range: [currleft, currright]}})
+                );
             }
+            return updated;
         }
 """,
 }
 
 
-# Keep reading the SSE connection while the display is frozen. Store raw
-# messages until replay so long pauses do not retain large parsed objects.
-_PAUSE_JS = """
-            const pauseButton = document.getElementById("pauseStream");
-            const streamStatus = document.getElementById("streamStatus");
-            let paused = false;
-            let pending = [];
-            let head = 0;
-            let timer;
-
-            function showBacklog() {
-                const count = pending.length - head;
-                if (streamStatus) {
-                    streamStatus.textContent = paused
-                        ? "Paused · " + count + " queued"
-                        : count ? "Catching up · " + count + " left" : "";
-                }
-            }
-
-            function replay() {
-                // Yield between batches so even a long replay can be paused.
-                const deadline = performance.now() + 8;
-                while (!paused && head < pending.length) {
-                    const data = pending[head];
-                    pending[head++] = null;
-                    try {
-                        applyMessage(data);
-                    } catch (error) {
-                        console.error("Could not replay stream event", error);
-                    }
-                    if (performance.now() >= deadline) break;
-                }
-                // Release consumed slots even if the queue never empties.
-                if (head === pending.length ||
-                    (head >= 1024 && head * 2 >= pending.length)) {
-                    pending = pending.slice(head);
-                    head = 0;
-                }
-                if (pending.length && !paused) {
-                    timer = setTimeout(replay, 0);
-                }
-                showBacklog();
-            }
-
-            eventSource.onmessage = function (event) {
-                if (paused || pending.length) {
-                    pending.push(event.data);
-                    showBacklog();
-                } else {
-                    applyMessage(event.data);
-                }
-            };
-
-            window.toggleStream = function () {
-                paused = !paused;
-                pauseButton.textContent = paused ? "Resume" : "Pause";
-                if (paused) {
-                    clearTimeout(timer);
-                    showBacklog();
-                } else {
-                    replay();
-                }
-            };
-"""
+_STREAM_CLIENT = Path(__file__).with_name("stream_client.js").read_text(
+    encoding="utf-8"
+)
 
 
 class EventStream:
@@ -278,6 +228,8 @@ class EventStream:
         self.last_poll = time.monotonic()
         self.event_queue: queue.Queue = queue.Queue()
         self._waiting = 0
+        self._sequence = 0
+        self._sent = 0
         self._lock = threading.Lock()
 
     def add_event(
@@ -295,27 +247,31 @@ class EventStream:
             if self._waiting >= self.max_size and not always_alive:
                 self.is_dead = True
                 return False
-            self.event_queue.put(event)
+            self._sequence += 1
+            self.event_queue.put((self._sequence, idx == 0, event))
             return True
 
-    def stream(
-        self, *, heartbeat: bool = False
-    ) -> Generator[str, None, None]:
-        """Generator that yields events from the queue."""
+    def stream(self) -> Generator[str, None, None]:
+        """Emit SSE IDs per subscription, keeping publisher payloads intact."""
         while not self.is_dead:
-            if heartbeat:
-                self.last_poll = time.monotonic()
+            self.last_poll = time.monotonic()
             try:
-                event = self.event_queue.get(timeout=1.0)
-                self._waiting = 0
-                yield f"data: {json.dumps(event)}\n\n"
-                self.event_queue.task_done()
+                sequence, first, event = self.event_queue.get(timeout=1.0)
             except queue.Empty:
-                if heartbeat:
-                    yield ": keep-alive\n\n"
+                yield (
+                    f"id: {self.unique_id}:{self._sent}\n"
+                    "event: heartbeat\ndata: {}\n\n"
+                )
                 continue
-            except Exception:
-                break
+            with self._lock:
+                if first:
+                    self._waiting -= 1
+                self._sent = sequence
+            self.event_queue.task_done()
+            yield (
+                f"id: {self.unique_id}:{sequence}\n"
+                f"data: {json.dumps(event)}\n\n"
+            )
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, EventStream):
@@ -366,6 +322,10 @@ class EventStreamManager:
         subscribe_func: Callable[[Iterable[str]], None] | None = None,
         unsubscribe_func: Callable[[Iterable[str]], None] | None = None,
         include_pause: bool = True,
+        *,
+        on_disconnect: str = "continue",
+        stale_after: float = 10,
+        max_pending: int = 10000,
     ):
         """Create an EventStreamManager.
 
@@ -375,7 +335,19 @@ class EventStreamManager:
             subscribe_func: Called when new tickers are subscribed.
             unsubscribe_func: Called when tickers are unsubscribed.
             include_pause: Include pause/resume button in HTML.
+            on_disconnect: "continue", "freeze" or "reload".
+            stale_after: Seconds of silence before reporting a stale feed.
+            max_pending: Limit on queued browser updates during pause/replay.
         """
+        if on_disconnect not in ("continue", "freeze", "reload"):
+            raise ValueError("on_disconnect must be continue, freeze or reload")
+        if not math.isfinite(stale_after) or stale_after <= 1:
+            raise ValueError("stale_after must exceed the 1 second heartbeat")
+        if type(max_pending) is not int or max_pending < 1:
+            raise ValueError("max_pending must be a positive integer")
+        self.on_disconnect = on_disconnect
+        self.stale_after = stale_after
+        self.max_pending = max_pending
         self.name = name
         self.subscribe_func = subscribe_func
         self.unsubscribe_func = unsubscribe_func
@@ -406,9 +378,6 @@ class EventStreamManager:
                 self.name, self._robyn_stream_func, flapi_app.executor
             )
             flapi_app.app.add_route("GET", endpoint_path, handler)
-            threading.Thread(
-                target=self._expire_idle_streams, daemon=True
-            ).start()
         elif hasattr(flapi_app.app, "add_url_rule"):
             # Flask
             flapi_app.app.add_url_rule(
@@ -429,6 +398,7 @@ class EventStreamManager:
                     id, tickers, use_fastapi=True
                 )
 
+        threading.Thread(target=self._expire_idle_streams, daemon=True).start()
         self._registered = True
         logger.info(
             f"Registered EventStreamManager '{self.name}' at {endpoint_path}"
@@ -447,6 +417,7 @@ class EventStreamManager:
 
     def _robyn_stream_func(self):
         from robyn import Response
+
         from ionbus_flapi.request import get_request_context
         from ionbus_flapi.response import EventStreamResponse
 
@@ -454,13 +425,13 @@ class EventStreamManager:
         stream = self._find_stream(args.get("id"), args.get("tickers"))
         if stream is None:
             return Response(404, {}, body="Stream not found")
-        return EventStreamResponse(stream.stream(heartbeat=True))
+        return EventStreamResponse(stream.stream())
 
     _poll_interval = 5
     _idle_timeout = 30
 
     def _expire_idle_streams(self) -> None:
-        """Expire streams Robyn stops polling after disconnects."""
+        """Expire abandoned streams on all backends, including idle feeds."""
         from ionbus_flapi.shutdown import get_shutdown_event
 
         stop = get_shutdown_event()
@@ -508,6 +479,7 @@ class EventStreamManager:
 
             headers = {
                 "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",
                 "Connection": "keep-alive",
                 "Access-Control-Allow-Origin": "*",
             }
@@ -522,6 +494,7 @@ class EventStreamManager:
             # Note: Connection header is hop-by-hop, forbidden by WSGI/PEP 3333
             headers = {
                 "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",
                 "Access-Control-Allow-Origin": "*",
             }
             return Response(
@@ -544,7 +517,7 @@ class EventStreamManager:
 
     def create_stream(self, tickers: str | list[str]) -> str:
         """Create a new EventStream and return its unique ID."""
-        unique_id = f"{int(time.time() * 1000000):x}"
+        unique_id = uuid4().hex
         if isinstance(tickers, str):
             tickers = [tickers]
         with self._lock:
@@ -623,32 +596,39 @@ class EventStreamManager:
         Returns:
             JavaScript code to include in your page.
         """
-        ret_str = f"""            let eventSource = new EventSource('{stream_address}');
-            function applyMessage(data) {{
-                const msg = JSON.parse(data);\n"""
-        ret_str += EventStreamTypes.message_type_lines(self.modes)
-        if self.modes:
-            ret_str += """                else {
-                    console.log("Unknown MessageType: "+msg.MessageType);
-                }
-"""
-        ret_str += "            }\n"
-        ret_str += EventStreamTypes.update_functions(self.modes)
-        if self.include_pause:
-            ret_str += _PAUSE_JS
-        else:
-            ret_str += "eventSource.onmessage = e => applyMessage(e.data);\n"
-        return ret_str
+        query = parse_qs(urlsplit(stream_address).query)
+        options = {
+            "generation": query.get("id", [None])[0],
+            "policy": self.on_disconnect,
+            "timeout": self.stale_after * 1000,
+            "limit": self.max_pending,
+        }
+        address = json.dumps(stream_address).replace("<", r"\u003c")
+        settings = json.dumps(options).replace("<", r"\u003c")
+        return f"""
+            const eventSource = new EventSource({address});
+            function applyMessage(msg) {{
+                {EventStreamTypes.message_type_lines(self.modes)}
+                throw new Error("Unknown MessageType: " + msg.MessageType);
+            }}
+            {EventStreamTypes.update_functions(self.modes)}
+            {_STREAM_CLIENT}
+            watchStream(eventSource, applyMessage, {settings});
+        """
 
     def html(self) -> str:
-        """Get HTML for pause/resume button if enabled."""
-        if self.include_pause:
-            return (
-                '<span><button type="button" id="pauseStream" '
-                'onclick="toggleStream()" style="width:140px">Pause</button> '
-                '<span id="streamStatus"></span></span><p>'
-            )
-        return ""
+        """Always display stream health, even on pages without pause."""
+        pause = (
+            '<button type="button" id="pauseStream">Pause</button> '
+            if self.include_pause
+            else ""
+        )
+        return (
+            f'<div class="stream-controls">{pause}'
+            '<span id="streamStatus" role="status">Connecting</span> '
+            '<button type="button" id="reloadStream" hidden>Reload</button>'
+            '</div>'
+        )
 
     def _call_subscribe_func_if_needed(self, tickers: Iterable[str]) -> None:
         """Call subscribe_func for new tickers."""

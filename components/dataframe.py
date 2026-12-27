@@ -18,6 +18,11 @@ from ionbus_utils.enumerate import Enumerate
 from ionbus_utils.general import multiline_comma_join
 
 from ionbus_flapi.components.base import BaseComponent
+from ionbus_flapi.verification import (
+    MAX_SAFE_INTEGER,
+    frame_checksum,
+    frame_records,
+)
 
 if TYPE_CHECKING:
     from ionbus_flapi.page import FlapiPage
@@ -366,6 +371,8 @@ class FrameComponent(BaseComponent):
         name: str | int = "",
         **kwargs: Any,
     ):
+        self.verify_key = kwargs.pop("verify_key", None)
+        self.revision = kwargs.pop("revision", 0)
         self.format_dict = kwargs.pop("format_dict", {})
         self.format_number_tuples = kwargs.pop("format_number_tuples", [])
         self.format_tuples = kwargs.pop("format_tuples", [])
@@ -405,7 +412,15 @@ class FrameComponent(BaseComponent):
 
         # Clean up frame values for JavaScript
         # Use applymap for pandas < 2.1, map for pandas >= 2.1
-        if hasattr(frame, "map"):
+        if self.verify_key is not None:
+            if self.is_treegrid or self.editable:
+                raise ValueError("Verification requires a read-only flat grid")
+            if type(self.revision) is not int or not (
+                0 <= self.revision <= MAX_SAFE_INTEGER
+            ):
+                raise ValueError("Invalid initial revision")
+            self.frame = frame.copy()
+        elif hasattr(frame, "map"):
             self.frame = frame.map(cleanup_frame_values_for_js)
         else:
             self.frame = frame.applymap(cleanup_frame_values_for_js)
@@ -435,7 +450,23 @@ class FrameComponent(BaseComponent):
 
     def get_document_ready_js(self) -> str:  # noqa: C901, PLR0912, PLR0915
         """Generate JavaScript for the JQX grid."""
-        data = self.frame.to_dict(orient="records")
+        verification_js = ""
+        if self.verify_key is not None:
+            data = frame_records(self.frame)
+            snapshot = {
+                "GridName": self.name,
+                "UpdateId": self.verify_key,
+                "Columns": list(self.frame.columns),
+                "Revision": self.revision,
+                **frame_checksum(self.frame, key=self.verify_key),
+            }
+            metadata = json.dumps(snapshot).replace("<", r"\u003c")
+            verification_js = (
+                "window.flapiSnapshots = window.flapiSnapshots || [];"
+                f"window.flapiSnapshots.push({metadata});"
+            )
+        else:
+            data = self.frame.to_dict(orient="records")
         data_fields = []
 
         # All tables with aggregated columns should be sortable
@@ -567,7 +598,7 @@ class FrameComponent(BaseComponent):
             first_column = False
 
         # Build the JavaScript
-        data_string = json.dumps(data, indent=4)
+        data_string = json.dumps(data, indent=4).replace("<", r"\u003c")
         data_field_string = multiline_comma_join(data_fields, 24)
         columns_string = multiline_comma_join(columns, 24)
         sortable = "true" if self.sortable else "false"
@@ -715,6 +746,7 @@ class FrameComponent(BaseComponent):
             // Data for grid: {self.name}
             // Use window scope for SSE streaming compatibility
             window.data{self.name} = {data_string};
+            {verification_js}
             {dropdown_fields}
             var dataAdapter{self.name} = new $.jqx.dataAdapter({{
                 localdata: window.data{self.name},

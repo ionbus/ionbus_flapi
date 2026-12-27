@@ -692,10 +692,119 @@ the backlog. You can pause again during catch-up.
 
 Replay runs in short batches. A number may change several times between
 browser paints. Charts still honor `MaxPoints` and `MaxWidth`.
-Each tab stores its own queue in memory with no fixed event limit, so long
-pauses on fast streams use more memory. Reloading or closing the page clears
-the queue. Events missed while disconnected require a separate recovery
-mechanism on the server.
+Each tab buffers up to `max_pending` events, including new messages
+arriving during catch-up. If the next message would overflow the queue,
+the display freezes and asks for a reload. Closing the tab loses the queue.
+
+### Live feed reliability
+
+The status above the page stays visible even with `include_pause=False`.
+The default settings are shown below.
+
+```python
+clock = EventStreamManager(
+    "Clock",
+    modes=EventStreamTypes.DIV,
+    on_disconnect="continue",
+    stale_after=10,
+    max_pending=10_000,
+)
+```
+
+An idle connection sends a named SSE heartbeat about once a second.
+The browser reports a stale connection after `stale_after` seconds without
+a message or heartbeat. Set this timeout above one second. Heartbeats
+measure the connection to Flapi. They cannot tell whether a publisher
+stopped sending fresh prices.
+
+| `on_disconnect` | On connection loss or timeout |
+|---|---|
+| `"continue"` | Let EventSource reconnect. Keep a warning visible about possibly missed updates until the page reloads. |
+| `"freeze"` | Close the stream and show a Reload button. |
+| `"reload"` | Attempt one automatic page reload per tab and URL. Freeze if the browser detected edits, cannot store the attempt or has already tried. The Reload button resets the guard. |
+
+Use `"freeze"` for pages with custom editors or unsaved application state.
+The reload guard observes input, change and grid edit events. It cannot
+detect changes made only in application code.
+
+Each data event has an SSE ID containing a subscription ID and sequence
+number. Duplicate deliveries are ignored. A gap, a replacement subscription
+or an error applying an update stops processing even in Continue mode.
+Reload requests a fresh initial page. It cannot reconstruct missing history.
+Publishers still supply ordinary message dictionaries. Sequence checks
+cover messages queued by Flapi and cannot detect publisher omissions.
+
+### Optional live table verification
+
+A sequence number detects missing messages. A checksum can also catch
+incorrect values when every message arrived. See the
+[verified P&L example](examples/LiveData/verified_pnl.py) and
+[walkthrough](examples/README.md#verified-pl).
+
+Start with a complete, read-only flat grid. Give each row a stable unique
+string or integer key. Set `verify_key` and the initial `revision` on the
+grid. Flapi checks the initial snapshot automatically. Render the page
+while holding the same lock used to change and publish the table, because
+`str(page)` opens the subscription.
+
+```python
+from ionbus_flapi import (
+    FlapiPage, FrameComponent, FrameVerification, frame_checksum, frame_records,
+)
+
+# Once per published table. Use either threshold or both.
+checks = FrameVerification(every_seconds=10, every_updates=100)
+
+def positions_page():
+    with lock:
+        grid = FrameComponent(
+            positions, name="Positions", verify_key="Symbol", revision=revision,
+        )
+        return str(FlapiPage(
+            title="Positions", objects=[grid], stream=(manager, "positions"),
+        ))
+```
+
+Use a manager with `EventStreamTypes.GRID`. After applying each batch
+under the publisher lock, increment the table revision once and send
+complete replacement rows for the changed keys. Use only the columns
+sent to this grid when computing its checksum.
+
+```python
+update = {
+    "MessageType": "grid",
+    "GridName": "Positions",
+    "UpdateId": "Symbol",
+    "Revision": revision,
+    "Rows": frame_records(changed_rows),
+}
+if checks.due():
+    update.update(frame_checksum(positions, key="Symbol"))
+manager.broadcast_event("positions", update)
+```
+
+The first threshold reached resets both counters. The helper runs only
+when called. For an idle check, call `checks.due(idle=True)` from your
+publisher and send a message without advancing the revision.
+
+```python
+if checks.due(idle=True):
+    manager.broadcast_event("positions", {
+        "MessageType": "verify", "GridName": "Positions", "Revision": revision,
+        **frame_checksum(positions, key="Symbol"),
+    })
+```
+
+Checks run in replay order and cover every underlying row, even when
+filtered out. A gap in table revisions or a mismatch stops the stream.
+Pages with verified tables also freeze on disconnect by default. The
+status shows the last successful check. Reload to get a fresh snapshot.
+
+Use unique string column names and JSON scalar values. `frame_records`
+converts missing values to null and datetimes to UTC ISO strings (naive
+datetimes assume UTC). Keep numbers finite and within ±(2⁵³ − 1). Use
+integer cents for money. The synchronous CRC32 checksum detects accidental
+data divergence. It cannot authenticate data or detect display-only errors.
 
 ### EventStreamTypes
 

@@ -4,6 +4,15 @@
 
 ### Added
 
+- [Live table verification](readme.md#optional-live-table-verification)
+  checks a complete grid against its publisher at a chosen update or time
+  interval. The P&L demo shows how to detect two offsetting errors.
+
+- Live pages show connection status and a Reload button on interruptions.
+  Stream managers support `on_disconnect`, `stale_after` and `max_pending`.
+  Duplicate events are ignored. Sequence gaps, new stream IDs, failed
+  updates and queue overflow stop playback until a fresh page loads.
+
 - [Live plots](examples/README.md#live-plots) demonstrate rolling price
   lines and candlesticks. Plot messages accept an optional `MaxPoints`.
 - [Live tree grids](examples/README.md#live-tree-grid) use
