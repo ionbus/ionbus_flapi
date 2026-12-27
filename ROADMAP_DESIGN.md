@@ -171,7 +171,10 @@ Check that the application sees the external HTTPS scheme and host through
 the trusted proxy. Confirm that `require_json_post` accepts legitimate
 saves and rejects foreign origins on every backend.
 
-Keep Caddy optional. This example needs no Proxmox, Tailscale or F7 work.
+[Local setup](examples/README.md#local-caddy-and-two-users) is optional.
+Verified on macOS with Caddy and all three backends. WebKit restored
+Bob’s original column width after switching to George and back within
+one storage profile. Windows and Linux native runs remain unverified.
 
 ## Collaborative editing
 
@@ -392,7 +395,7 @@ support both Caddy and Nginx for deployment through the same header mapping.
 starting point. The Windows account fallback in `usually_get_username()`
 identifies a local account and must never establish a remote visitor's identity.
 
-**Proposed configuration.** Allow deployments to select an identity header
+**Configuration.** [Proxy settings](REFERENCE.md#local-proxy-and-identity) let deployments select an identity header
 and require an identified user. Consider optional mappings for email, display
 name and groups. Use a stable user identifier for ownership and attribution.
 The application decides how groups affect permissions. Document how the
@@ -411,7 +414,11 @@ values and prevents direct access to the backend.
 
 Expand E5 into deployment guidance after the other milestones. Validate
 the separate proxy and application hosts in the home lab when available.
-Keep infrastructure provisioning outside Flapi.
+Keep infrastructure provisioning outside Flapi. Target one Compose file
+for Docker Compose and Podman Compose, testing rootless permissions and
+certificate storage. Also cover native services in separate unprivileged
+Proxmox LXC containers. Keep the identity interface the same when adding
+Google sign-in through OAuth2 Proxy.
 
 - Bundle working `Caddyfile` and `nginx.conf` examples with the package.
   Run the same identity and streaming checks through both proxies.

@@ -4,6 +4,10 @@
 
 ### Added
 
+- [Local Caddy setup](examples/README.md#local-caddy-and-two-users)
+  provides two test accounts, a verified request identity, per-user
+  grid preferences and report ownership across all three backends.
+
 - Live trees accept complete snapshots for inserts, moves and removals.
   See `LiveData/dynamic_tree`.
 - `JobStore` tracks progress and results by owner. Try `LiveData/reports`

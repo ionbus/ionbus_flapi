@@ -41,7 +41,11 @@ def url(name):
 
 
 def owner():
-    return get_request_context().cookies.get(COOKIE, "")
+    request = get_request_context()
+    if user := getattr(request, "authenticated_user", None):
+        return "user:" + user
+    cookie = request.cookies.get(COOKIE)
+    return "session:" + cookie if cookie else ""
 
 
 def reports():

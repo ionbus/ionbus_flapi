@@ -106,3 +106,61 @@ def test_dash_proxy(backend):
         result = client.get(root + "identity", headers={**HOST, **fields})
         assert result.status_code == 200
         assert result.text == expected
+
+
+@pytest.mark.parametrize(
+    "backend", ["flask", "fastapi", "robyn"], indirect=True
+)
+def test_fixed_origin_and_identity(backend, tmp_path, monkeypatch):
+    from ionbus_flapi import config
+    from ionbus_flapi.proxy import configure_proxy
+
+    secret = tmp_path / "secret"
+    secret.write_text("x" * 64)
+    options = dict(
+        config._config,
+        public_url="https://localhost:8443",
+        identity_header="X-Login",
+        proxy_secret_file=str(secret),
+    )
+    configure_proxy(options)
+    monkeypatch.setattr(config, "_config", options)
+
+    def identity():
+        req = flapi.get_request_context()
+        return f"{req.authenticated_user}|{req.base_url}|{req.headers.get('x-flapi-proxy')}"
+
+    flapi.register_endpoint(None, "who", identity, show_in_dir=False)
+    client = client_for(backend)
+    headers = {
+        "Host": "localhost:8443",
+        "X-Flapi-Proxy": secret.read_text(),
+        "X-Login": "bob",
+    }
+
+    def fetch(h):
+        return client.get("/who", headers=h)
+
+    for name in headers:
+        assert (
+            fetch({k: v for k, v in headers.items() if k != name}).status_code
+            == 403
+        )
+    for name, bad in [
+        ("X-Login", "bob,george"),
+        ("Host", "localhost:8443.example"),
+        ("X-Flapi-Proxy", "bad"),
+    ]:
+        assert fetch({**headers, name: bad}).status_code == 403
+    reply = fetch(
+        {**headers, "X-Webauth-User": "george", "Remote-User": "other"}
+    )
+    assert reply.status_code == 200
+    user, url, supplied = reply.text.split("|")
+    assert user == "bob"
+    assert url.rstrip("/") == "https://localhost:8443/who"
+    assert supplied == "None"
+    options["require_identity"] = False
+    assert fetch(
+        {k: v for k, v in headers.items() if k != "X-Login"}
+    ).text.startswith("None|")

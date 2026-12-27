@@ -16,7 +16,7 @@
 | ☑ | 7 | [Insert, move and delete rows in live trees](#7-dynamic-trees) |
 | ☑ | 8 | [Background jobs with progress tracking](#8-background-jobs) |
 | ☑ | 9 | [Server-side pagination](#9-server-side-pagination) |
-| ☐ | 10 | [Local Caddy setup for two users](#10-local-caddy-setup) |
+| ☑ | 10 | [Local Caddy setup for two users](#10-local-caddy-setup) |
 | ☐ | 11 | [Collaborative grid editing](#11-collaborative-editing) |
 | ☐ | 12 | [Caddy and Nginx deployment support](#12-deployment) |
 
@@ -87,7 +87,7 @@ without loading all rows into the browser. [Paging behavior (F4)](ROADMAP_DESIGN
 
 ### 10. Local Caddy setup
 
-[Set up two local users with Caddy (E5)](ROADMAP_DESIGN.md#local-caddy-example).
+[Try two local users with Caddy](examples/README.md#local-caddy-and-two-users).
 Verify that Bob and George see their own identities in separate sessions.
 Isolate saved settings by authenticated user and test account switching in
 a shared browser profile. Check same-origin saves through HTTPS.

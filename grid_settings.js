@@ -1,5 +1,5 @@
 // Persist only selected display preferences. Never store jqxGrid's full state.
-function gridSettings({name, key, enabled, columns}) {
+function gridSettings({name, key, enabled, columns, owner}) {
     const grid = $("#grid" + name);
     const jqx = (...args) => grid.jqxGrid(...args);
     const has = field => enabled.includes(field);
@@ -8,7 +8,8 @@ function gridSettings({name, key, enabled, columns}) {
     bar.style.cssText = "display:flex;align-items:start;gap:.7em;margin:.7em 0";
     const editor = grid[0].previousElementSibling;
     (editor?.classList.contains("flapi-edits") ? editor : grid[0]).before(bar);
-    const storageKey = "ionbus_flapi:" + (key ? "custom:" + key : location.pathname + ":" + name);
+    const prefix = owner ? "ionbus_flapi_user:" + encodeURIComponent(owner) + ":" : "ionbus_flapi:";
+    const storageKey = prefix + (key ? "custom:" + key : location.pathname + ":" + name);
     const reset = document.createElement("button");
     reset.type = "button";
     reset.textContent = "Reset Settings";

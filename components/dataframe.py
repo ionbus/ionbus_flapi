@@ -17,6 +17,8 @@ import pandas as pd
 
 from ionbus_flapi.components.base import BaseComponent
 from ionbus_flapi.components.downloads import FORMATS, SCOPES, GridDownloads
+from ionbus_flapi.errors import NoContextError
+from ionbus_flapi.request import get_request_context
 from ionbus_flapi.verification import (
     MAX_SAFE_INTEGER,
     frame_checksum,
@@ -964,7 +966,12 @@ class FrameComponent(BaseComponent):
         return grid_js + self._click_hook_js()
 
     def _settings_js(self) -> str:
+        try:
+            owner = get_request_context().authenticated_user
+        except NoContextError:
+            owner = None
         options = {
+            "owner": owner,
             "name": self.name,
             "key": self.settings_key,
             "enabled": self.save_settings,

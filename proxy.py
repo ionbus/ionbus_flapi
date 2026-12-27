@@ -2,14 +2,81 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Iterator
+from pathlib import Path
+from urllib.parse import urlsplit
 
+from ionbus_flapi.config import get_config
+from ionbus_flapi.errors import InitializationError
 from ionbus_flapi.request import HTTPRequest
 from ionbus_flapi.response import (
     AuthenticationError,
     BadAccessError,
     Endpoint,
 )
+
+
+def configure_proxy(config: dict) -> None:
+    """Opt into a fixed external origin and authenticated proxy connection."""
+    config.pop("_proxy_key", None)
+    if not any(
+        k in config
+        for k in (
+            "public_url",
+            "proxy_secret_file",
+            "identity_header",
+            "require_identity",
+        )
+    ):
+        return  # Existing proxy installations keep the legacy header contract.
+    if config["use_proxy"] is not True:
+        raise InitializationError(
+            "Proxy identity options require use_proxy: true"
+        )
+    origin = config.get("public_url") or ""
+    parts = urlsplit(origin)
+    if (
+        parts.scheme != "https"
+        or not parts.hostname
+        or parts.username is not None
+        or parts.path not in ("", "/")
+        or parts.query
+        or parts.fragment
+        or any(c.isspace() for c in origin)
+    ):
+        raise InitializationError(
+            "public_url must be an HTTPS origin without a path"
+        )
+    config["public_url"] = "https://" + parts.netloc.lower()
+    key = config.setdefault("identity_header", "X-Webauth-User")
+    if not isinstance(key, str):
+        raise InitializationError("Expected a string identity_header")
+    key = key.lower()
+    if not re.fullmatch(
+        r"(?:x-[a-z0-9-]+|remote-user)", key
+    ) or key.startswith(("x-forwarded-", "x-flapi-proxy")):
+        raise InitializationError(
+            "Use a dedicated X- identity header or Remote-User"
+        )
+    config["identity_header"] = key
+    if type(config.setdefault("require_identity", True)) is not bool:
+        raise InitializationError("require_identity must be a boolean")
+    try:
+        secret = (
+            Path(config["proxy_secret_file"])
+            .read_text(encoding="ascii")
+            .strip()
+        )
+    except (KeyError, OSError, UnicodeError, TypeError) as exc:
+        raise InitializationError(
+            "Missing or unreadable proxy_secret_file"
+        ) from exc
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{32,}", secret):
+        raise InitializationError(
+            "Use a random proxy key of at least 32 characters"
+        )
+    config["_proxy_key"] = secret
 
 
 def checked_headers(
@@ -24,12 +91,17 @@ def checked_headers(
     """
     for key, value in fields:
         canonical = key.lower().replace("_", "-")
-        if canonical in ("x-webauth-user", "remote-user"):
+        if canonical in (
+            "x-webauth-user",
+            "remote-user",
+            "x-flapi-proxy",
+            get_config("identity_header"),
+        ):
             continue
         if not canonical.startswith("x-forwarded-"):
             yield key, value
     if username:
-        key = (
+        key = get_config("identity_header") or (
             "x-webauth-user"
             if headers.get("x-webauth-user")
             else "remote_user"
@@ -42,7 +114,7 @@ def checked_headers(
 
 def _verify(headers: dict[str, str]) -> str:
     req = HTTPRequest()
-    req.headers = headers
+    req.headers = headers.copy()
     req.username = HTTPRequest.get_username(req)
     return Endpoint.verify_request(req)
 
@@ -60,7 +132,15 @@ def check_flask_proxy():
         _verify(headers)
     except (AuthenticationError, BadAccessError) as error:
         return Response(error.error_page(), status=403, mimetype="text/html")
-    if headers.get("x-webauth-user"):
+    if get_config("_proxy_key"):
+        request.environ.pop("HTTP_X_FLAPI_PROXY", None)
+        request.environ["flapi.proxy_verified"] = True
+        request.environ["wsgi.url_scheme"] = "https"
+        if get_config("identity_header") != "x-webauth-user":
+            request.environ.pop("HTTP_X_WEBAUTH_USER", None)
+        if get_config("identity_header") != "remote-user":
+            request.environ.pop("HTTP_REMOTE_USER", None)
+    elif headers.get("x-webauth-user"):
         request.environ.pop("HTTP_REMOTE_USER", None)
     return None
 
@@ -82,6 +162,15 @@ class FastAPIProxy:
             for key, value in scope["headers"]
         ]
         headers = dict(fields)
+        if get_config("_proxy_key"):
+            for field in (
+                get_config("identity_header"),
+                "x-flapi-proxy",
+                "host",
+            ):
+                if sum(k == field for k, _ in fields) > 1:
+                    headers[field] = ","
+            scope = dict(scope, scheme="https", flapi_proxy_verified=True)
         try:
             username = _verify(headers)
         except (AuthenticationError, BadAccessError) as error:

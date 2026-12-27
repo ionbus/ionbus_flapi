@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from ionbus_utils.base_utils import is_windows
 from ionbus_utils.group_utils import get_user_name
 
+from ionbus_flapi.config import get_config
 from ionbus_flapi.errors import NoContextError
 
 if TYPE_CHECKING:
@@ -82,6 +83,8 @@ class HTTPRequest:
     _new_cookies: dict
     body: bytes
     theme: str
+    _proxy_verified: bool = False
+    authenticated_user: str | None = None
     username: str | None
     username_extra: str | None
     user: str  # used for authentication
@@ -97,6 +100,7 @@ class HTTPRequest:
         req = HTTPRequest()
         req.request_provider = RequestProvider.Flask
         req.request = flask.request
+        req._proxy_verified = flask.request.environ.get("flapi.proxy_verified", False)
 
         # Match FastAPI and Robyn when a query key occurs more than once.
         req.query_params = dict(flask.request.args.items(multi=True))
@@ -139,6 +143,7 @@ class HTTPRequest:
         """Generate HTTPRequest from a FastAPI Request object."""
         req = HTTPRequest()
         req.request_provider = RequestProvider.FastAPI
+        req._proxy_verified = request.scope.get("flapi_proxy_verified", False)
         req.request = request
 
         req.query_params = dict(request.query_params.items())
@@ -199,6 +204,11 @@ class HTTPRequest:
         req.full_url = origin + req.full_path
         headers = request.headers
         req.headers = {k.lower(): v for k, v in headers.items()}
+        if get_config("_proxy_key"):
+            for field in (get_config("identity_header"), "x-flapi-proxy", "host"):
+                if len(headers.get_all(field)) > 1:
+                    req.headers[field] = ","
+            headers.set("x-flapi-proxy", "")
         # Split Cookie fields use semicolons, unlike list-valued headers.
         if "cookie" in req.headers:
             req.headers["cookie"] = "; ".join(headers.get_all("cookie"))
@@ -235,7 +245,9 @@ class HTTPRequest:
 
     @classmethod
     def get_username(cls, request: HTTPRequest) -> str | None:
-        """Get the request username from headers."""
+        """Read a candidate identity. Only authenticated_user is verified."""
+        if key := get_config("identity_header"):
+            return request.headers.get(key)
         return _get_any_from_dict(
             request.headers,
             [

@@ -1,0 +1,31 @@
+{
+	admin off
+	persist_config off
+	auto_https disable_redirects
+	skip_install_trust
+	storage file_system {
+		root ./data
+	}
+}
+
+https://localhost:8443 {
+	bind 127.0.0.1
+	tls internal
+	basic_auth {
+		import users
+	}
+	reverse_proxy 127.0.0.1:5051 {
+		header_up -Authorization
+		header_up -Remote-User
+		header_up -Remote_User
+		header_up -X_Webauth_User
+		header_up -X_Webauth-User
+		header_up -X-Webauth_User
+		header_up X-Webauth-User {http.auth.user.id}
+		header_up -X_Flapi_Proxy
+		header_up -X_Flapi-Proxy
+		header_up -X-Flapi_Proxy
+		header_up X-Flapi-Proxy {env.FLAPI_PROXY_KEY}
+		header_down Cache-Control "private, no-store"
+	}
+}

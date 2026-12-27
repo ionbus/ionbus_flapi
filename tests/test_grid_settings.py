@@ -121,6 +121,24 @@ for (const bad of [{sorting:"broken"}, {page_size:-1},
     assert.ok(!store.has(key));
 }
 assert.deepEqual(order,columns);
+for (const custom of [null,"watchlist"]) {
+    fields.Price.width=80;
+    gridSettings({...options,owner:"bob",key:custom});
+    fields.Price.width=232;
+    save();
+    fields.Price.width=80;
+    gridSettings({...options,owner:"george",key:custom});
+    assert.equal(fields.Price.width,80);
+    fields.Price.width=192;
+    save();
+    fields.Price.width=80;
+    gridSettings({...options,owner:"bob",key:custom});
+    assert.equal(fields.Price.width,232);
+    bar.children[0].onclick();
+    gridSettings({...options,owner:"george",key:custom});
+    assert.equal(fields.Price.width,192);
+}
+gridSettings(options);
 localStorage.getItem=localStorage.setItem=()=>{throw Error("blocked")};
 gridSettings(options);
 fields.New.width=201;

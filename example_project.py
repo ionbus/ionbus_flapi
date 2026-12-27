@@ -32,7 +32,10 @@ def create_example(
         shutil.copyfile(EXAMPLES / "app.py", project / "app.py")
         guide = (EXAMPLES / "README.md").read_text(encoding="utf-8")
         (project / "README.md").write_text(
-            guide.replace("http://127.0.0.1:5080/Example_Flapi/", base_url),
+            guide.replace("http://127.0.0.1:5080/Example_Flapi/", base_url).replace(
+                "https://localhost:8443/Example_Flapi/",
+                "https://localhost:8443/" + (f"{prefix}/" if prefix else ""),
+            ),
             encoding="utf-8",
         )
         if link:

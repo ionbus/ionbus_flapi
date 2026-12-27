@@ -33,6 +33,7 @@ def test_bundled_example(tmp_path, monkeypatch):
     )
     main()
     guide = (project / "README.md").read_text(encoding="utf-8")
+    assert "https://localhost:8443/Demo/Grids/WhoAmI" in guide
     assert "http://127.0.0.1:8123/Demo/Grids/EditPositions" in guide
     assert "http://127.0.0.1:8123/Demo/Grids/SavedSettings" in guide
     assert "http://127.0.0.1:8123/Demo/Grids/Downloads" in guide

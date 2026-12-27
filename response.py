@@ -6,6 +6,7 @@ Specialized Response classes and endpoint wrappers for Flapi servers.
 from __future__ import annotations
 
 import json
+import secrets
 import socket
 from functools import wraps
 from html import escape
@@ -404,6 +405,21 @@ class Endpoint:
             return "admin"
 
         username = request.username
+        if secret := get_config("_proxy_key"):
+            supplied = request.headers.pop("x-flapi-proxy", "")
+            origin = get_config("public_url")
+            if not request._proxy_verified and not secrets.compare_digest(
+                supplied.encode(), secret.encode()
+            ):
+                raise BadAccessError()
+            if request.headers.get("host", "").lower() != urlsplit(origin).netloc:
+                raise BadAccessError()
+            if username is None and not get_config("require_identity"):
+                username = ""
+            elif (not username or "," in username or not username.isprintable()
+                    or username != username.strip()):
+                raise AuthenticationError(None, origin)
+            return username
         host_from = _get_any_from_dict(
             request.headers,
             ["x-forwarded-host", "X-Forwarded-Host", "X_FORWARDED_HOST"],
@@ -606,6 +622,12 @@ def _run_and_verify_proxy(
 ) -> Any:
     """Verify the proxy identity before running the endpoint."""
     request.user = endpoint_func.verify_request(request)
+    if get_config("use_proxy"):
+        request.authenticated_user = request.user or None
+        if origin := get_config("public_url"):
+            request.base_url = origin + request.base_path
+            request.full_url = origin + request.full_path
+            request.url_root = origin + "/"
 
     set_request_context(request)
     return endpoint_func()

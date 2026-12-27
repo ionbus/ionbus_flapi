@@ -21,6 +21,7 @@ after starting the server. The paths below are relative to its URL prefix.
 
 | I want to… | Open | Start in Python |
 |---|---|---|
+| [Test two authenticated users](#local-caddy-and-two-users) | `Grids/WhoAmI` (proxy only) | [identity.py](Grids/identity.py) |
 | Return query parameters as JSON | `APIs/mirror?symbol=AAPL` | [api_mirror_function](APIs/endpoints.py) |
 | Embed a Dash application | `Dash/flaskDash` | [flask_dash](Dash/endpoints.py) |
 | Filter option choices by ticker | `Forms/OptionSuggestions` | [option_form and suggest_options](Forms/endpoints.py) |
@@ -452,13 +453,14 @@ this demo.
 
 [LiveData/reports.py](LiveData/reports.py) submits work only from a POST.
 The progress and details pages poll `report_status` and recover after a
-connection loss. Each lookup uses a random browser cookie and the job ID.
-The HttpOnly session cookie uses SameSite=Lax. Tabs in the same browser
-profile share it. One session can retain up to ten reports. Clearing
-cookies loses access to earlier jobs and also resets that limit. For private production
-data use a trusted authenticated owner. The sample uses one server process.
-Restarting it loses jobs. To try expiry quickly, change `JobStore()` to
-`JobStore(ttl=15)` and revisit the bookmark 15 seconds after completion.
+connection loss. Each lookup uses the job ID with the verified user when
+available, otherwise with a random browser cookie.
+The anonymous cookie uses HttpOnly and SameSite=Lax. Tabs in the same
+browser profile share it. Each owner can retain ten reports. Clearing
+cookies loses access to anonymous jobs and resets the anonymous limit.
+For private production data use a trusted authenticated owner. The sample uses one server process.
+Restarting it loses jobs. To try expiry quickly, change `JobStore(per_owner=10)` to
+`JobStore(per_owner=10, ttl=15)` and revisit the bookmark 15 seconds after completion.
 
 ## Server-paged orders
 
@@ -485,3 +487,78 @@ Change `page_size` on `PagedFrameComponent` to 50. The endpoint accepts
 browsing, use one transaction for the count and page, then pin a dataset
 revision for consistent page boundaries across requests. For very large
 downloads, check the row count. Interrupted CSV files can look complete.
+
+## Local Caddy and two users
+
+Use this optional setup from the example project directory on macOS,
+Windows or Linux. It leaves the usual server configuration in place.
+Run this in a terminal where you can enter two **test-only** passwords.
+
+```bash
+python -m ionbus_flapi.setup_proxy --dev
+```
+
+Setup downloads the pinned Caddy archive for x86-64 or ARM64, verifies
+its SHA-256 digest and extracts the executable. To use your own executable
+on first setup, add `--caddy /path/to/caddy`. The prompts create `bob`
+and `george`. Only password hashes are saved. To reset one password or
+add a user, run `python -m ionbus_flapi.setup_proxy --add-user bob` and
+restart Caddy. Rerunning setup preserves the Caddyfile and existing users.
+
+Start the backend in terminal one.
+
+```bash
+python app.py config/local_proxy.yaml
+```
+
+Start Caddy in terminal two from the same directory.
+
+```bash
+python -m ionbus_flapi.run_proxy
+```
+
+Use Ctrl-C to stop either process. Flapi listens on 127.0.0.1:5051.
+Caddy listens locally on HTTPS port 8443. Change `app_type` in the
+generated YAML to try a different installed backend.
+
+### Verify HTTPS
+
+The first launch generates a project-local certificate authority (CA).
+It does not install trust. Test without modifying any trust settings
+using curl (on Windows use `curl.exe`). Substitute your configured
+prefix if it differs. Curl prompts for Bob's password.
+
+```bash
+curl --cacert .flapi-proxy/data/pki/authorities/local/root.crt -u bob https://localhost:8443/Example_Flapi/Grids/WhoAmI
+```
+
+For browser testing, trust **only your own** generated `root.crt` in a
+test profile or the appropriate user certificate store. On macOS use
+Keychain Access and the login keychain. On Windows use the current user's
+Trusted Root Certification Authorities. On Linux use the browser's CA
+manager when available. Trusting a CA allows it to authenticate other sites
+too. Remove it when finished. Keep the whole `.flapi-proxy` directory
+private, especially the CA key, password hashes and shared secret. Do not
+copy it between projects or commit it.
+
+### Compare Bob and George
+
+1. Open [Who am I?](https://localhost:8443/Example_Flapi/Grids/WhoAmI)
+   as `bob`. In a second Safari profile or separate browser sign in as
+   `george`. Check the username and HTTPS address in each window.
+2. Open [Personal positions](https://localhost:8443/Example_Flapi/Grids/PersonalGrid).
+   Bob receives AAPL and MSFT. George receives IBM and AMZN. Other users
+   receive no rows. See [identity.py](Grids/identity.py) for the server-side
+   access check.
+3. Open [Personal settings](https://localhost:8443/Example_Flapi/Grids/PersonalSettings).
+   Change a filter and column width and reload. Settings are local to a
+   browser profile and scoped to the verified account. They do not follow
+   the account to a different device. Basic authentication can cache a
+   login until the browser session ends.
+4. Try [Background reports](https://localhost:8443/Example_Flapi/LiveData/reports).
+   Copy Bob's progress URL into George's session. It should be unavailable.
+
+Separate storage keys prevent accidental reuse. Anyone with access to
+the same browser profile can inspect local storage. Use **Reset Settings**
+on each grid before leaving a shared computer, or clear site data for
+localhost. Omit filters from saved preferences for sensitive data.

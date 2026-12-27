@@ -6,6 +6,7 @@
 - [Setup script](#setup-script) and [manual setup](#build-a-server-by-hand)
 - [Core concepts](#core-concepts), [grids](#dataframes-with-framecomponent) and [forms](#forms)
 - [API endpoints](#api-endpoints), [requests](#request-context) and [cookies](#cookies)
+- [Local proxy and identity](#local-proxy-and-identity)
 - [Themes](#themes), [directory structure](#directory-structure) and [Dash](#dash-integration)
 - [Server shutdown](#server-shutdown) and [live data](#real-time-data-streaming)
 - [URL utilities](#url-utilities) and [maintainer releases](#maintainer-releases)
@@ -570,6 +571,54 @@ def my_endpoint():
     theme = ctx.theme
     # ...
 ```
+
+### Local proxy and identity
+
+The [two-user walkthrough](examples/README.md#local-caddy-and-two-users)
+runs an optional [Caddyfile](deployment/Caddyfile) with a separate backend.
+Authentication stays upstream. Use the verified identity for authorization.
+
+```python
+from ionbus_flapi import get_request_context
+
+def visible_positions(positions_by_owner):
+    owner = get_request_context().authenticated_user
+    return positions_by_owner.get(owner, []) if owner else []
+```
+
+`authenticated_user` is `None` without a verified user. Avoid relying on
+raw headers, browser-supplied user IDs, or the Windows account fallback.
+The application decides which rows a user can read or change.
+
+```yaml
+host: 127.0.0.1
+port: 5051
+use_proxy: true
+public_url: https://localhost:8443
+identity_header: X-Webauth-User
+require_identity: true
+proxy_secret_file: .flapi-proxy/secret
+```
+
+The public URL identifies the external HTTPS origin, without the route
+prefix. It supplies the scheme and host used by same-origin POST checks.
+Preserve the public Host header. Set the configured identity header from
+the authenticated account after removing client aliases. Overwrite
+`X-Flapi-Proxy` with the private key from `proxy_secret_file`. A missing
+or incorrect key, invalid host, or missing required identity denies access.
+With `require_identity: false`, the proxy key and host are still mandatory.
+Changing the identity header also requires updating the proxy configuration.
+Legacy `use_proxy` configurations without these options retain their
+previous forwarded-host checks.
+
+Keep the backend private and the secret off the public network. A local
+process that can read the secret can impersonate the proxy. This development
+recipe uses a single machine. Keep confidential data out of static files.
+Do not enable a shutdown endpoint for ordinary authenticated users.
+
+Both generated and custom grid preference keys include the verified owner.
+Anonymous storage remains separate. The browser stores filters in plaintext.
+Clear saved settings before logout on a shared device.
 
 ### Cookies
 

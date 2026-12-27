@@ -496,6 +496,9 @@ def initialize(config: str | dict) -> None:
     config_obj.setdefault("port", 8000)
     config_obj.setdefault("max_threads", 10)
     config_obj.setdefault("use_proxy", False)
+    from ionbus_flapi.proxy import configure_proxy
+
+    configure_proxy(config_obj)
     config_obj.setdefault("proxy_prefix", None)
     config_obj.setdefault("show_shutdown", False)
     config_obj.setdefault("index_body", None)

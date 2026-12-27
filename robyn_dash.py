@@ -26,6 +26,8 @@ def _dispatch(server, address, request):
     req = HTTPRequest.from_robyn(request)
     try:
         req.user = Endpoint.verify_request(req)
+        if get_config("use_proxy"):
+            req.authenticated_user = req.user or None
     except (BadAccessError, AuthenticationError) as error:
         return Response(
             403, {"Content-Type": "text/html"}, body=error.error_page()
@@ -43,7 +45,9 @@ def _dispatch(server, address, request):
         path = address
     host = req.url_root
     scheme = request.url.scheme
-    if get_config("use_proxy"):
+    if get_config("public_url"):
+        scheme = "https"
+    elif get_config("use_proxy"):
         host = req.headers.get("x-forwarded-host", host).split(",")[0].strip()
         proto = req.headers.get("x-forwarded-proto", "").split(",")[0].strip()
         if proto in ("http", "https"):
@@ -56,7 +60,7 @@ def _dispatch(server, address, request):
         request.headers.multi_items(), req.headers, req.username
     ):
         canonical = key.lower().replace("_", "-")
-        if canonical in ("host", "content-length") or is_hop_by_hop_header(
+        if canonical in ("host", "content-length", "x-flapi-proxy") or is_hop_by_hop_header(
             canonical
         ):
             continue

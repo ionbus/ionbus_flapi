@@ -73,7 +73,7 @@ def test_report_access_and_failure(monkeypatch):
     request.json = {"fail": True}
     failed = submit()["id"]
     for _ in range(200):
-        if all(store.get("Bob", k).expires for k in (failed, key)):
+        if all(store.get("session:Bob", k).expires for k in (failed, key)):
             break
         time.sleep(0.01)
     store.shutdown()
