@@ -24,11 +24,17 @@ def create_example(
         raise FileExistsError(f"Destination already exists: {destination}")
     if not 1 <= port <= 65535:
         raise ValueError("Port must be between 1 and 65535")
+    base_url = f"http://127.0.0.1:{port}/" + (f"{prefix}/" if prefix else "")
     destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
         project = Path(tmp) / "project"
         project.mkdir()
         shutil.copyfile(EXAMPLES / "app.py", project / "app.py")
+        guide = (EXAMPLES / "README.md").read_text(encoding="utf-8")
+        (project / "README.md").write_text(
+            guide.replace("http://127.0.0.1:5080/Example_Flapi/", base_url),
+            encoding="utf-8",
+        )
         if link:
             ensure_links(project)
         else:
@@ -56,4 +62,4 @@ def create_example(
         print(f"Edits to linked endpoints and sampleData change {EXAMPLES}")
     print(f'Example server created.\n  cd "{destination}"')
     print("  python app.py config/local.yaml")
-    print(f"  http://127.0.0.1:{port}/" + (f"{prefix}/" if prefix else ""))
+    print(f"  {base_url}")

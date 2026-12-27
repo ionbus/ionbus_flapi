@@ -26,6 +26,7 @@ class EventStreamTypes(IntEnum):
     DIV = 2
     LINE_PLOT = 4
     OHLC_PLOT = 8
+    TREE_GRID = 16
 
     def str(self) -> str:
         """Return lowercase name for JavaScript."""
@@ -37,8 +38,9 @@ class EventStreamTypes(IntEnum):
         ret_str = ""
         for est in EventStreamTypes:
             if est.value & value:
+                branch = "else if" if ret_str else "if"
                 ret_str += (
-                    f'            else if (msg.MessageType == "{est.str()}") {{\n'
+                    f'            {branch} (msg.MessageType == "{est.str()}") {{\n'
                     f"                update_{est.str()}(msg);\n"
                     f"            }}\n"
                 )
@@ -79,6 +81,19 @@ _UPDATE_FUNCTIONS = {
             $("#grid"+GridName).jqxGrid('updatebounddata', 'cells');
         }
 """,
+    EventStreamTypes.TREE_GRID: """        function update_tree_grid(msg) {
+            const tree = $("#grid" + msg.GridName);
+            for (const row of msg.Rows) {
+                const key = row[msg.UpdateId];
+                if (key == null || !tree.jqxTreeGrid("getRow", key)) continue;
+                for (const [field, value] of Object.entries(row)) {
+                    if (field !== msg.UpdateId) {
+                        tree.jqxTreeGrid("setCellValue", key, field, value);
+                    }
+                }
+            }
+        }
+""",
     EventStreamTypes.DIV: """        function update_div(msg) {
             document.getElementById(msg.DivId).innerHTML = msg.Html;
         }
@@ -106,7 +121,8 @@ _UPDATE_FUNCTIONS = {
                     }
                 }
             }
-            Plotly.extendTraces(graphDiv,{ x:xVals, y:yVals }, traceList);
+            Plotly.extendTraces(graphDiv, {x:xVals, y:yVals}, traceList,
+                                msg.MaxPoints);
             let maxWidth = msg.MaxWidth || 500;
             let currleft = -1;
             let currright = -1;
@@ -151,7 +167,7 @@ _UPDATE_FUNCTIONS = {
             }
             Plotly.extendTraces(graphDiv,{
                 x:xVals, open:openVals, high:highVals, low:lowVals, close:closeVals
-            }, traceList);
+            }, traceList, msg.MaxPoints);
             let maxWidth = msg.MaxWidth || 500;
             let currleft = -1;
             let currright = -1;
@@ -167,6 +183,72 @@ _UPDATE_FUNCTIONS = {
         }
 """,
 }
+
+
+# Keep reading the SSE connection while the display is frozen. Store raw
+# messages until replay so long pauses do not retain large parsed objects.
+_PAUSE_JS = """
+            const pauseButton = document.getElementById("pauseStream");
+            const streamStatus = document.getElementById("streamStatus");
+            let paused = false;
+            let pending = [];
+            let head = 0;
+            let timer;
+
+            function showBacklog() {
+                const count = pending.length - head;
+                if (streamStatus) {
+                    streamStatus.textContent = paused
+                        ? "Paused · " + count + " queued"
+                        : count ? "Catching up · " + count + " left" : "";
+                }
+            }
+
+            function replay() {
+                // Yield between batches so even a long replay can be paused.
+                const deadline = performance.now() + 8;
+                while (!paused && head < pending.length) {
+                    const data = pending[head];
+                    pending[head++] = null;
+                    try {
+                        applyMessage(data);
+                    } catch (error) {
+                        console.error("Could not replay stream event", error);
+                    }
+                    if (performance.now() >= deadline) break;
+                }
+                // Release consumed slots even if the queue never empties.
+                if (head === pending.length ||
+                    (head >= 1024 && head * 2 >= pending.length)) {
+                    pending = pending.slice(head);
+                    head = 0;
+                }
+                if (pending.length && !paused) {
+                    timer = setTimeout(replay, 0);
+                }
+                showBacklog();
+            }
+
+            eventSource.onmessage = function (event) {
+                if (paused || pending.length) {
+                    pending.push(event.data);
+                    showBacklog();
+                } else {
+                    applyMessage(event.data);
+                }
+            };
+
+            window.toggleStream = function () {
+                paused = !paused;
+                pauseButton.textContent = paused ? "Resume" : "Pause";
+                if (paused) {
+                    clearTimeout(timer);
+                    showBacklog();
+                } else {
+                    replay();
+                }
+            };
+"""
 
 
 class EventStream:
@@ -542,33 +624,29 @@ class EventStreamManager:
             JavaScript code to include in your page.
         """
         ret_str = f"""            let eventSource = new EventSource('{stream_address}');
-            eventSource.onmessage = function (e) {{
-                let msg = JSON.parse(e.data);\n"""
-        if self.include_pause:
-            ret_str += """                if (document.getElementById('pauseStream').innerHTML == 'Stream') {{
-                    return;
-                }}\n"""
+            function applyMessage(data) {{
+                const msg = JSON.parse(data);\n"""
         ret_str += EventStreamTypes.message_type_lines(self.modes)
-        ret_str += """                else {
+        if self.modes:
+            ret_str += """                else {
                     console.log("Unknown MessageType: "+msg.MessageType);
                 }
-            };\n"""
+"""
+        ret_str += "            }\n"
         ret_str += EventStreamTypes.update_functions(self.modes)
         if self.include_pause:
-            ret_str += """            var pausedStream = false;
-            window.toggleStream = function() {
-                pausedStream = !pausedStream;
-                document.getElementById('pauseStream').innerHTML =
-                    pausedStream ? 'Stream' : 'Pause';
-            };\n"""
+            ret_str += _PAUSE_JS
+        else:
+            ret_str += "eventSource.onmessage = e => applyMessage(e.data);\n"
         return ret_str
 
     def html(self) -> str:
         """Get HTML for pause/resume button if enabled."""
         if self.include_pause:
             return (
-                '<span><button id="pauseStream" onclick="toggleStream()" '
-                'style="width:140px">Pause</button></span><p>'
+                '<span><button type="button" id="pauseStream" '
+                'onclick="toggleStream()" style="width:140px">Pause</button> '
+                '<span id="streamStatus"></span></span><p>'
             )
         return ""
 

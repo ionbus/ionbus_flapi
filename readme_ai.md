@@ -438,72 +438,59 @@ Callbacks run in registration order before `os._exit(0)`.
 Use `EventStreamManager` to push live updates to the browser:
 
 ```python
-from ionbus_flapi import (
-    EventStreamManager,
-    EventStreamTypes,
-    FlapiPage,
-    HtmlComponent,
-    get_flapi,
-    register_shutdown_callback,
-)
 import threading
-import time
+from datetime import datetime
 
-# Create manager - supports GRID, DIV, LINE_PLOT, OHLC_PLOT
-esm = EventStreamManager(
-    "MyStream",
-    modes=EventStreamTypes.GRID | EventStreamTypes.DIV,
-    subscribe_func=lambda t: print(f"Subscribed: {t}"),
-    unsubscribe_func=lambda t: print(f"Unsubscribed: {t}"),
-    include_pause=True,
+from ionbus_flapi import (
+    EventStreamManager, EventStreamTypes, FlapiPage, HtmlComponent,
+    get_flapi, get_shutdown_event, register_endpoint,
 )
 
-_shutdown = threading.Event()
+clock = EventStreamManager("Clock", modes=EventStreamTypes.DIV)
+
+def live_page():
+    return FlapiPage(
+        title="Server clock",
+        stream=(clock, "seconds"),
+        objects=[HtmlComponent(html='<div id="time">Waiting...</div>')],
+    )
+
+def publish_time():
+    while not get_shutdown_event().wait(1):
+        if clock.has_subscriptions():
+            clock.broadcast_event("seconds", {
+                "MessageType": "div",
+                "DivId": "time",
+                "Html": datetime.now().strftime("%H:%M:%S"),
+            })
 
 def initialize():
-    esm.register(get_flapi())  # Must call after initialize()
-    threading.Thread(target=_data_thread, daemon=True).start()
-    register_shutdown_callback(lambda: _shutdown.set())
-
-def _data_thread():
-    while not _shutdown.is_set():
-        if esm.has_subscriptions():
-            # Update div innerHTML
-            esm.broadcast_event("channel", {
-                "MessageType": "div",
-                "DivId": "status",
-                "Html": f"Time: {time.time():.2f}",
-            })
-            # Update JQX Grid rows
-            esm.broadcast_event("channel", {
-                "MessageType": "grid",
-                "GridName": "MyGrid",
-                "UpdateId": "id",  # Column to match for updates
-                "Rows": [{"id": 1, "price": 100.5}],
-            })
-        time.sleep(0.5)
-
-def live_endpoint() -> FlapiPage:
-    stream_addr = esm.get_stream_address("channel")
-    return FlapiPage(
-        title="Live Data",
-        objects=[HtmlComponent(html=f'''
-            <div id="status">Loading...</div>
-            {esm.html()}
-            <script>
-            $(document).ready(function() {{
-                {esm.javascript(stream_addr)}
-            }});
-            </script>
-        ''')],
-    )
+    clock.register(get_flapi())
+    register_endpoint(None, "clock", live_page, ep_description="Server clock")
+    threading.Thread(target=publish_time, daemon=True).start()
 ```
 
+Call this module's `initialize()` once after `ionbus_flapi.initialize()`
+and before `serve()`. Open `clock` under the configured URL prefix. The page
+subscribes to `seconds`, the same channel used in `broadcast_event`.
+Flapi adds the EventSource and pause button. Use trusted HTML for `DIV`
+updates. Escape any user-supplied text before inserting it.
+
+With `include_pause=True`, the browser buffers received messages in memory
+during a pause and replays them in order on resume. The queue lasts only
+for the current page and does not recover network gaps.
+
 ### EventStreamTypes
+
+See the [live plots](examples/README.md#live-plots) and
+[live tree grid](examples/README.md#live-tree-grid) for sample messages.
+Set `MaxPoints` on a plot message to bound the number of points retained
+per updated trace. `MaxWidth` controls the visible time window.
 
 | Type | MessageType | Required Fields |
 |------|-------------|-----------------|
 | `GRID` | "grid" | GridName, UpdateId, Rows |
+| `TREE_GRID` | "tree_grid" | GridName, UpdateId, Rows with existing keys |
 | `DIV` | "div" | DivId, Html |
 | `LINE_PLOT` | "line_plot" | PlotName, Points (x, y, name) |
 | `OHLC_PLOT` | "ohlc_plot" | PlotName, Points (x, open, high, low, close, name) |

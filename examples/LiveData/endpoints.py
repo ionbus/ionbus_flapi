@@ -4,6 +4,12 @@ LiveData/live_prices
     A page showing live-updating stock prices using Server-Sent Events.
     Demonstrates EventStreamManager for real-time data streaming.
 
+LiveData/live_plots
+    Append simulated prices and completed candles to two Plotly charts.
+
+LiveData/live_tree
+    Update holdings and their account totals without rebuilding a tree.
+
 LiveData/l2_book
     A page showing live L2 order book data for BTCUSD.
 """
@@ -19,6 +25,7 @@ import time
 from pathlib import Path
 
 import pandas as pd
+import plotly.graph_objects as go
 
 from ionbus_flapi import (
     EventStreamManager,
@@ -26,6 +33,7 @@ from ionbus_flapi import (
     FlapiPage,
     FrameComponent,
     HtmlComponent,
+    PlotlyComponent,
     get_flapi,
     is_shutting_down,
     register_endpoint,
@@ -79,8 +87,11 @@ def _cleanup() -> None:
 
 def _data_generation_thread() -> None:
     """Background thread that generates live price updates."""
+    bar: list[float] = []
     while not is_shutting_down():
-        if _esm is None or not _esm.has_subscriptions():
+        channels = _esm.get_subscribed_tickers() if _esm else []
+        if _esm is None or not channels:
+            bar.clear()
             time.sleep(0.5)
             continue
 
@@ -93,12 +104,14 @@ def _data_generation_thread() -> None:
             new_price = max(1.0, price + change)
             _stock_prices[ticker] = new_price
             pct_change = (change / price) * 100
-            rows.append({
-                "ticker": ticker,
-                "price": round(new_price, 2),
-                "change": round(change, 2),
-                "pct": round(pct_change, 2),
-            })
+            rows.append(
+                {
+                    "ticker": ticker,
+                    "price": round(new_price, 2),
+                    "change": round(change, 2),
+                    "pct": round(pct_change, 2),
+                }
+            )
 
         # Create grid update message (GridName must match FrameComponent name)
         grid_msg = {
@@ -115,8 +128,19 @@ def _data_generation_thread() -> None:
             "Html": f"Last Updated: {now.strftime('%H:%M:%S.%f')[:-4]}",
         }
 
-        # Broadcast to all subscribers
+        # Each page subscribes to one channel.
         _esm.broadcast_event("prices", [grid_msg, ts_msg])
+
+        if "plots" in channels:
+            price = round(_stock_prices["AAPL"], 2)
+            bar.append(price)
+            _esm.broadcast_event("plots", _plot_updates(now, bar))
+            if len(bar) == TICKS_PER_CANDLE:
+                bar.clear()
+        else:
+            bar.clear()
+        if "positions" in channels:
+            _esm.broadcast_event("positions", _tree_update(_stock_prices))
 
         time.sleep(0.5)  # Update every 500ms
 
@@ -132,14 +156,22 @@ def initialize() -> None:
     # ===================
     _esm = EventStreamManager(
         "LiveData",
-        modes=EventStreamTypes.GRID | EventStreamTypes.DIV,
+        modes=(
+            EventStreamTypes.GRID
+            | EventStreamTypes.DIV
+            | EventStreamTypes.LINE_PLOT
+            | EventStreamTypes.OHLC_PLOT
+            | EventStreamTypes.TREE_GRID
+        ),
         subscribe_func=_on_subscribe,
         unsubscribe_func=_on_unsubscribe,
         include_pause=True,
     )
     _esm.register(flapi_app)
 
-    _data_thread = threading.Thread(target=_data_generation_thread, daemon=True)
+    _data_thread = threading.Thread(
+        target=_data_generation_thread, daemon=True
+    )
     _data_thread.start()
     logger.info("LiveData: Started price data thread")
 
@@ -148,6 +180,19 @@ def initialize() -> None:
         "live_prices",
         live_prices_endpoint,
         ep_description="Live updating stock prices using SSE.",
+    )
+
+    register_endpoint(
+        MODULE_NAME,
+        "live_plots",
+        live_plots_endpoint,
+        ep_description="Stream prices into a line chart and candlesticks.",
+    )
+    register_endpoint(
+        MODULE_NAME,
+        "live_tree",
+        live_tree_endpoint,
+        ep_description="Update holdings and account totals in a live tree.",
     )
 
     # ===================
@@ -194,7 +239,9 @@ def live_prices_endpoint() -> FlapiPage:
     if _esm is None:
         return FlapiPage(
             title="Live Prices",
-            objects=[HtmlComponent(html="<h2>Error: ESM not initialized</h2>")],
+            objects=[
+                HtmlComponent(html="<h2>Error: ESM not initialized</h2>")
+            ],
         )
 
     # Create empty DataFrame with correct columns for initial grid
@@ -281,8 +328,13 @@ def l2_book_endpoint() -> FlapiPage:
 
     # Create empty DataFrame for initial grid (name must match GridName)
     cols = [
-        "level", "bid_cum", "bid_size", "bid_price",
-        "ask_price", "ask_size", "ask_cum",
+        "level",
+        "bid_cum",
+        "bid_size",
+        "bid_price",
+        "ask_price",
+        "ask_size",
+        "ask_cum",
     ]
     initial_df = pd.DataFrame(columns=cols)
     grid = FrameComponent(
@@ -292,10 +344,18 @@ def l2_book_endpoint() -> FlapiPage:
         format_dict={
             "level": {"name": "L", "width": 30},
             "bid_cum": {"name": "Bid Sum", "width": 80, "cellsformat": "D0"},
-            "bid_size": {"name": "Bid Size", "width": 80, "cellsformat": "D0"},
+            "bid_size": {
+                "name": "Bid Size",
+                "width": 80,
+                "cellsformat": "D0",
+            },
             "bid_price": {"name": "Bid", "width": 90, "cellsformat": "D2"},
             "ask_price": {"name": "Ask", "width": 90, "cellsformat": "D2"},
-            "ask_size": {"name": "Ask Size", "width": 80, "cellsformat": "D0"},
+            "ask_size": {
+                "name": "Ask Size",
+                "width": 80,
+                "cellsformat": "D0",
+            },
             "ask_cum": {"name": "Ask Sum", "width": 80, "cellsformat": "D0"},
         },
         format_tuples=[
@@ -324,7 +384,163 @@ def l2_book_endpoint() -> FlapiPage:
             HtmlComponent(
                 html="<p>Live order book data replayed from Binance.</p>"
             ),
-            HtmlComponent(html='<div id="l2LastUpdate">Last Updated: --</div>'),
+            HtmlComponent(
+                html='<div id="l2LastUpdate">Last Updated: --</div>'
+            ),
             grid,
+        ],
+    )
+
+
+# Each tick updates the line. Only a complete group produces a new candle.
+TICKS_PER_CANDLE = 4
+
+
+def _plot_updates(now: dt.datetime, bar: list[float]) -> list[dict]:
+    timestamp = now.isoformat(timespec="milliseconds")
+    events = [
+        {
+            "MessageType": "line_plot",
+            "PlotName": "PriceLine",
+            "Points": [{"name": "AAPL", "x": timestamp, "y": bar[-1]}],
+            "MaxPoints": 120,
+        }
+    ]
+    if len(bar) == TICKS_PER_CANDLE:
+        events.append(
+            {
+                "MessageType": "ohlc_plot",
+                "PlotName": "PriceBars",
+                "Points": [
+                    {
+                        "name": "AAPL",
+                        "x": timestamp,
+                        "open": bar[0],
+                        "high": max(bar),
+                        "low": min(bar),
+                        "close": bar[-1],
+                    }
+                ],
+                "MaxPoints": 30,
+            }
+        )
+    return events
+
+
+def live_plots_endpoint() -> FlapiPage:
+    """Match each PlotName to its component and each point to a trace."""
+    line = go.Figure(go.Scatter(x=[], y=[], name="AAPL", mode="lines"))
+    candles = go.Figure(
+        go.Candlestick(x=[], open=[], high=[], low=[], close=[], name="AAPL")
+    )
+    for chart in (line, candles):
+        chart.update_layout(
+            height=285,
+            margin={"l": 70, "r": 25, "t": 10, "b": 40},
+            yaxis_tickprefix="$",
+            xaxis_type="date",
+            xaxis_rangeslider_visible=False,
+        )
+    return FlapiPage(
+        title="Live plots — simulated AAPL",
+        stream=(_esm, "plots"),
+        objects=[
+            HtmlComponent(
+                html=(
+                    "<h3>Last 120 prices</h3>"
+                    "<p>Each half-second tick adds a point. Pause for a few "
+                    "seconds, then Resume to fill in the missing ticks.</p>"
+                )
+            ),
+            PlotlyComponent(line, name="PriceLine"),
+            HtmlComponent(
+                html=(
+                    "<h3>Last 30 candles</h3>"
+                    "<p>Each candle shows the open, high, low and close of four "
+                    "ticks. Hover over a candle to inspect its values.</p>"
+                    "<p><b>How it works</b> &mdash; The plots channel sends "
+                    "<code>line_plot</code> and <code>ohlc_plot</code> events. "
+                    "<code>PlotName</code> picks the chart and the point's "
+                    "<code>name</code> picks the trace.</p>"
+                )
+            ),
+            PlotlyComponent(candles, name="PriceBars"),
+        ],
+    )
+
+
+# A symbol may appear in several accounts. Its row key must be unique.
+_HOLDINGS = {
+    "Growth": {"AAPL": 40, "MSFT": 25, "GOOGL": 60},
+    "Income": {"AAPL": 15, "AMZN": 50, "TSLA": 20},
+}
+
+
+def _positions(prices: dict[str, float]) -> list[dict]:
+    """Build one consistent snapshot, including totals for collapsed rows."""
+    rows = []
+    for account, holdings in _HOLDINGS.items():
+        parent = {"id": account, "parent": "", "Holding": account}
+        rows.append(parent)
+        total = 0
+        for ticker, shares in holdings.items():
+            value = round(prices[ticker] * shares, 2)
+            total += value
+            rows.append(
+                {
+                    "id": f"{account}-{ticker}",
+                    "parent": account,
+                    "Holding": f"{ticker} ({shares} shares)",
+                    "Value": value,
+                }
+            )
+        parent["Value"] = round(total, 2)
+    return rows
+
+
+def _tree_update(prices: dict[str, float]) -> dict:
+    return {
+        "MessageType": "tree_grid",
+        "GridName": "Holdings",
+        "UpdateId": "id",
+        "Rows": [
+            {"id": row["id"], "Value": row["Value"]}
+            for row in _positions(prices)
+        ],
+    }
+
+
+def live_tree_endpoint() -> FlapiPage:
+    """Send values by key so a refresh leaves the user's branches alone."""
+    tree = FrameComponent(
+        frame=pd.DataFrame(_positions(_stock_prices.copy())),
+        name="Holdings",
+        treegrid_key="id",
+        treegrid_parent="parent",
+        format_dict={
+            "Holding": {"width": 260},
+            "Value": {"width": 160, "cellsformat": "C2"},
+        },
+    )
+    return FlapiPage(
+        title="Live positions — simulated accounts",
+        stream=(_esm, "positions"),
+        objects=[
+            HtmlComponent(
+                html=(
+                    "<p>Expand either account to see its holdings. Select a "
+                    "holding and watch its value and the account total change. "
+                    "Collapse the account and its total keeps updating.</p>"
+                )
+            ),
+            tree,
+            HtmlComponent(
+                html=(
+                    "<p><b>How it works</b> &mdash; The page loads the hierarchy "
+                    "once. Each <code>tree_grid</code> event sends just the row "
+                    "ID and value. Account-specific IDs distinguish the two "
+                    "AAPL positions. The server calculates the parent totals.</p>"
+                )
+            ),
         ],
     )

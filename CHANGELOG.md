@@ -2,7 +2,17 @@
 
 ## Unreleased
 
+### Added
+
+- [Live plots](examples/README.md#live-plots) demonstrate rolling price
+  lines and candlesticks. Plot messages accept an optional `MaxPoints`.
+- [Live tree grids](examples/README.md#live-tree-grid) use
+  `EventStreamTypes.TREE_GRID` to update existing cells by row key.
+
 ### Changed
+
+- Pause now buffers incoming stream messages in the browser. Resume replays
+  every queued update in order across plots, grids, trees and text displays.
 
 - `--example` now creates a project offline with CDN browser libraries.
   Add `--local-assets` to download them during setup or run
@@ -16,6 +26,8 @@
   and a Flapi submodule checkout. Use `--example` for independent copies.
 
 ### Fixes
+
+- Generate valid stream handlers when pause controls are disabled.
 
 - Keep the previous app, configuration and routing active if backend
   construction or routing setup fails.

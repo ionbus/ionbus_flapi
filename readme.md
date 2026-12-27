@@ -644,67 +644,70 @@ register_shutdown_callback(cleanup_resources)
 Use `EventStreamManager` for Server-Sent Events (SSE) to push live data updates:
 
 ```python
-from ionbus_flapi import (
-    EventStreamManager,
-    EventStreamTypes,
-    FlapiPage,
-    HtmlComponent,
-    get_flapi,
-)
 import threading
+from datetime import datetime
 
-# Create manager supporting grid and div updates
-esm = EventStreamManager(
-    "MyStream",
-    modes=EventStreamTypes.GRID | EventStreamTypes.DIV,
-    include_pause=True,
+from ionbus_flapi import (
+    EventStreamManager, EventStreamTypes, FlapiPage, HtmlComponent,
+    get_flapi, get_shutdown_event, register_endpoint,
 )
+
+clock = EventStreamManager("Clock", modes=EventStreamTypes.DIV)
+
+def live_page():
+    return FlapiPage(
+        title="Server clock",
+        stream=(clock, "seconds"),
+        objects=[HtmlComponent(html='<div id="time">Waiting...</div>')],
+    )
+
+def publish_time():
+    while not get_shutdown_event().wait(1):
+        if clock.has_subscriptions():
+            clock.broadcast_event("seconds", {
+                "MessageType": "div",
+                "DivId": "time",
+                "Html": datetime.now().strftime("%H:%M:%S"),
+            })
 
 def initialize():
-    # Register with FlapiApp (after initialize(), before serve())
-    esm.register(get_flapi())
-
-    # Start data thread
-    threading.Thread(target=data_thread, daemon=True).start()
-
-def data_thread():
-    while True:
-        if esm.has_subscriptions():
-            # Update a div
-            esm.broadcast_event("ticker", {
-                "MessageType": "div",
-                "DivId": "myDiv",
-                "Html": "Updated content",
-            })
-            # Update a grid
-            esm.broadcast_event("ticker", {
-                "MessageType": "grid",
-                "GridName": "MyGrid",
-                "UpdateId": "id",  # Column to match rows
-                "Rows": [{"id": 1, "value": 42}],
-            })
-        time.sleep(0.5)
-
-def live_page() -> FlapiPage:
-    stream_addr = esm.get_stream_address("ticker")
-    js = esm.javascript(stream_addr)
-    html = esm.html()  # Pause button
-
-    return FlapiPage(
-        title="Live Data",
-        objects=[HtmlComponent(html=f'''
-            <div id="myDiv">Loading...</div>
-            {html}
-            <script>$(document).ready(function() {{ {js} }});</script>
-        ''')],
-    )
+    clock.register(get_flapi())
+    register_endpoint(None, "clock", live_page, ep_description="Server clock")
+    threading.Thread(target=publish_time, daemon=True).start()
 ```
 
+Call this module's `initialize()` once after `ionbus_flapi.initialize()`
+and before `serve()`. Open `clock` under the configured URL prefix. The page
+subscribes to `seconds`, the same channel used in `broadcast_event`.
+Flapi adds the EventSource and pause button. Use trusted HTML for `DIV`
+updates. Escape any user-supplied text before inserting it.
+
+### Pause and resume
+
+With `include_pause=True` (the default), **Pause** freezes the display.
+The browser keeps receiving events on the same connection. **Resume**
+replays them in arrival order, including intermediate values, grid deletes
+and chart points with their original timestamps. New events queue behind
+the backlog. You can pause again during catch-up.
+
+Replay runs in short batches. A number may change several times between
+browser paints. Charts still honor `MaxPoints` and `MaxWidth`.
+Each tab stores its own queue in memory with no fixed event limit, so long
+pauses on fast streams use more memory. Reloading or closing the page clears
+the queue. Events missed while disconnected require a separate recovery
+mechanism on the server.
+
 ### EventStreamTypes
+
+See the [live plots](examples/README.md#live-plots) and
+[live tree grid](examples/README.md#live-tree-grid) for sample messages.
+Set `MaxPoints` on a plot message to bound the number of points retained
+per updated trace. `MaxWidth` controls the visible time window.
 
 | Type | Description |
 |------|-------------|
 | `GRID` | Update JQX Grid rows |
+| `TREE_GRID` | Update cells in existing tree rows by key |
 | `DIV` | Update div innerHTML |
 | `LINE_PLOT` | Extend Plotly line chart |
 | `OHLC_PLOT` | Extend Plotly OHLC chart |

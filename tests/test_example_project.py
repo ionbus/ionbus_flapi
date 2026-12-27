@@ -27,6 +27,9 @@ def test_bundled_example(tmp_path, monkeypatch):
         ],
     )
     main()
+    guide = (project / "README.md").read_text(encoding="utf-8")
+    assert "http://127.0.0.1:8123/Demo/LiveData/live_tree" in guide
+    assert "http://127.0.0.1:8123/Demo/LiveData/live_plots" in guide
     assert (project / "static/base.css").exists()
     assert not (project / "static/flapi-assets").exists()
     for name in (
