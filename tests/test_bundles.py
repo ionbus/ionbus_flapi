@@ -107,6 +107,8 @@ def test_build_includes_examples():
         settings = tomllib.load(config)["tool"]["ionbus-build"]
     included = selected(ROOT, settings)
     expected = {
+        "INSTALL.md",
+        "REFERENCE.md",
         "stream_client.js",
         "grid_edit.js",
         "grid_download.js",

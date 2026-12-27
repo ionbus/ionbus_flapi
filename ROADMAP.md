@@ -29,7 +29,7 @@ Change ☐ to ☑ when the work is verified.
 ### 1. Live feed reliability
 
 Live pages report connection loss and stale feeds. Sequence gaps and
-failed updates freeze the display. [Configuration](readme.md#live-feed-reliability)
+failed updates freeze the display. [Configuration](REFERENCE.md#live-feed-reliability)
 and [test coverage](ROADMAP_DESIGN.md#stream-reliability). Verified in
 macOS WebKit on all three backends. Windows browser checks remain open.
 

@@ -2,14 +2,14 @@
 
 This document provides guidance for AI assistants working with Flapi codebases.
 
-Use the [full development environment](readme.md#development-environment)
+Use the [full development environment](INSTALL.md#development-environment)
 for backend work. On Windows ARM, check [native wheel availability and
 fallbacks](dev/arm64.md). Windows 11 can run the Intel Windows Pixi
 environment under x64 emulation. Keep package installation binary-only.
 
 The pip `[all]` extra and Conda `ionbus-flapi-all` install Flask, FastAPI
 and Dash. Robyn stays opt-in because its binaries are platform-specific.
-For all three backends and Dash, see the [installation options](readme.md#why-robyn-is-separate).
+For all three backends and Dash, see the [installation options](INSTALL.md#why-robyn-is-separate).
 The `flapi_312` development environment includes Robyn.
 
 ## Overview
@@ -174,7 +174,7 @@ requires an explicit string `name` to enable `save_settings=True` or a
 subset such as `save_settings=["sorting", "column_widths"]`. The browser
 stores preferences under the page path and name. An optional
 `settings_key` overrides the storage key. See
-[Saved grid settings](readme.md#saved-grid-settings).
+[Saved grid settings](REFERENCE.md#saved-grid-settings).
 
 For local CSV and Excel downloads on flat grids, use `downloads=True`.
 Optional `download_formats` accepts `csv` and `xlsx`. Optional
@@ -283,7 +283,7 @@ FormComponent(
 )
 ```
 
-For [dependent choices](readme.md#dependent-choices-in-javascript-forms),
+For [dependent choices](REFERENCE.md#dependent-choices-in-javascript-forms),
 set `js_suggest_function` to a POST URL and `js_suggest_fields` to source
 names such as `["call_ticker", "put_ticker"]`. Declare each target with
 `values=[]` (add `box=True` for free text). Read the named inputs from
@@ -512,12 +512,12 @@ for the current page and does not recover network gaps. Configure
 Choose `"freeze"` for critical displays and unsaved edits. For immediate
 freezing, also set `reconnect_grace=0`. Validate publisher inputs before
 broadcasting. Invalid JSON raises before delivery. See
-[live feed reliability](readme.md#live-feed-reliability).
+[live feed reliability](REFERENCE.md#live-feed-reliability).
 
 For a complete, read-only flat table, use `FrameComponent(verify_key=...,
 revision=...)`, increment `Revision` per batch, and attach
 `frame_checksum(full_frame, key=...)` when `FrameVerification.due()`
-returns true. See [live table verification](readme.md#optional-live-table-verification)
+returns true. See [live table verification](REFERENCE.md#optional-live-table-verification)
 and [the publisher example](examples/LiveData/verified_pnl.py).
 
 ### EventStreamTypes
@@ -635,7 +635,7 @@ download the latest versions during creation.
 - For framework development, `--example --link` requires a Git submodule
   checkout of `ionbus_flapi`. Edits affect the submodule. Use `--example`
   alone for independent projects.
-- New project — `python -m ionbus_flapi.setup_project my_app --local-assets`
+- Minimal project — `python -m ionbus_flapi.setup_project my_app --empty` creates one Hello page and `config/local.yaml`.
 - Existing project — run `python -m ionbus_flapi.download_javascript` in the project root and restart the server.
 
 Setup downloads jQuery, jQuery UI, jqWidgets and Plotly with Python.
@@ -645,7 +645,7 @@ Override individual entries in the YAML `asset_versions` mapping using
 `jquery`, `jquery-ui`, `jqwidgets` or `plotly` with an exact version or `latest`.
 The framework loads the local libraries automatically except for
 jQuery UI, which is available for custom pages. Use `local_assets: false`
-to disable automatic selection. See the [setup guide](readme.md#host-the-browser-libraries-locally)
+to disable automatic selection. See the [setup guide](REFERENCE.md#host-the-browser-libraries-locally)
 for version overrides.
 
 ## Debugging Tips

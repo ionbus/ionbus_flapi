@@ -1,6 +1,6 @@
 """flapi/setup_project.py
 
-Script to create a new Flapi project with sample endpoints.
+Create an empty server, a starter project or the full example server.
 
 Usage:
     python -m ionbus_flapi.setup_project my_project_name
@@ -36,6 +36,7 @@ def setup_project(
     proxy_prefix: str | None = None,
     port: int = 5080,
     local_assets: bool = False,
+    empty: bool = False,
 ) -> None:
     """Create a new Flapi project structure.
 
@@ -44,6 +45,7 @@ def setup_project(
         proxy_prefix: URL prefix for the app (defaults to project_name).
         port: Port number for the server.
         local_assets: Download all browser libraries for local hosting.
+        empty: Create a local FastAPI server with one Hello page.
     """
     if proxy_prefix is None:
         proxy_prefix = (
@@ -55,7 +57,9 @@ def setup_project(
 
     base = Path(project_name)
 
-    if base.exists():
+    if empty and not 1 <= port <= 65535:
+        raise ValueError("Port must be between 1 and 65535")
+    if base.exists() or base.is_symlink():
         print(f"Error: Directory '{project_name}' already exists.")
         return
 
@@ -70,6 +74,91 @@ def setup_project(
     create_directory(base / "static")
     create_directory(base / "static" / "themes")
     create_directory(base / "static" / "assets")
+    create_static_files(base)
+    if empty:
+        _create_empty(base, proxy_prefix, port)
+    else:
+        _create_starter(base, proxy_prefix, port)
+
+    # Create .gitignore
+    gitignore = """# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+dist/
+build/
+
+# Virtual environments
+venv/
+env/
+.env
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Project specific
+*.pkl
+*.pkl.gz
+"""
+    create_file(base / ".gitignore", gitignore)
+
+    print()
+    if local_assets:
+        _install_assets(base)
+    print("Project created successfully!")
+    print()
+    print("Next steps:")
+    print(f"  1. cd {project_name}")
+    config = "local" if empty else "windows"
+    print(f"  2. Run: python app.py config/{config}.yaml")
+    path = f"{proxy_prefix}/" if proxy_prefix else ""
+    if empty:
+        path += "Hello"
+    print(f"  3. Open: http://127.0.0.1:{port}/{path}")
+
+
+def _create_empty(base: Path, prefix: str, port: int) -> None:
+    config = {
+        "app_type": "fastapi",
+        "host": "127.0.0.1",
+        "port": port,
+        "proxy_prefix": prefix,
+        "jqx_local": False,
+        "plotly_local": False,
+    }
+    create_file(base / "config/local.yaml", yaml.safe_dump(config, sort_keys=False))
+    create_file(
+        base / "app.py",
+        '''"""Start the server with python app.py config/local.yaml."""
+
+import sys
+
+from ionbus_flapi import FlapiPage, initialize, register_endpoint, serve
+
+
+def hello() -> FlapiPage:
+    return FlapiPage(title="Hello", objects=["<p>Hello from Flapi!</p>"])
+
+
+if __name__ == "__main__":
+    initialize(sys.argv[1])
+    register_endpoint(None, "Hello", hello, ep_description="Hello")
+    serve()
+''',
+    )
+
+
+def _create_starter(base: Path, proxy_prefix: str, port: int) -> None:
     create_directory(base / "sampleData")
     create_directory(base / "Sample")
 
@@ -84,8 +173,6 @@ title: {proxy_prefix} Pages Being Served
 """
     create_file(base / "config" / "windows.yaml", config_content)
     create_file(base / "config" / "linux.yaml", config_content)
-
-    create_static_files(base)
 
     # Create sample endpoint module
     sample_init = '"""Sample endpoint module."""\n'
@@ -280,49 +367,6 @@ if __name__ == "__main__":
 '''
     create_file(base / "app.py", app_py)
 
-    # Create .gitignore
-    gitignore = """# Python
-__pycache__/
-*.py[cod]
-*$py.class
-*.so
-.Python
-*.egg-info/
-dist/
-build/
-
-# Virtual environments
-venv/
-env/
-.env
-
-# IDE
-.vscode/
-.idea/
-*.swp
-*.swo
-
-# OS
-.DS_Store
-Thumbs.db
-
-# Project specific
-*.pkl
-*.pkl.gz
-"""
-    create_file(base / ".gitignore", gitignore)
-
-    print()
-    if local_assets:
-        _install_assets(base)
-    print("Project created successfully!")
-    print()
-    print("Next steps:")
-    print(f"  1. cd {project_name}")
-    print("  2. If needed, run pip install 'ionbus-flapi[fastapi]'")
-    print("  3. Run: python app.py config/windows.yaml")
-    print(f"  4. Open: http://localhost:{port}/{proxy_prefix}/")
-
 
 def _install_assets(project: Path) -> None:
     """Download only after the project is usable, so a retry is safe."""
@@ -345,7 +389,7 @@ def main() -> None:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  python -m ionbus_flapi.setup_project my_project
+  python -m ionbus_flapi.setup_project my_project --empty
   python -m ionbus_flapi.setup_project my_project --prefix MyApp --port 8080
   python -m ionbus_flapi.setup_project my_demo --example
   python -m ionbus_flapi.setup_project my_demo --example --local-assets
@@ -374,7 +418,13 @@ Examples:
         action="store_true",
         help="Download jQuery, jQuery UI, jqWidgets and Plotly locally",
     )
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--empty",
+        action="store_true",
+        help="Create a local FastAPI server with one Hello page",
+    )
+    mode.add_argument(
         "--example",
         action="store_true",
         help="Create the example server (downloads are optional)",
@@ -414,6 +464,7 @@ Examples:
         proxy_prefix=args.proxy_prefix,
         port=args.port,
         local_assets=args.local_assets,
+        empty=args.empty,
     )
 
 

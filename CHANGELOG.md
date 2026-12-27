@@ -4,23 +4,27 @@
 
 ### Added
 
-- [Named grids](readme.md#saved-grid-settings) can save column layout,
+- `python -m ionbus_flapi.setup_project my_app --empty` creates a local
+  FastAPI server with `config/local.yaml` and one Hello page. The
+  [quick start](readme.md#quick-start) covers both project choices.
+
+- [Named grids](REFERENCE.md#saved-grid-settings) can save column layout,
   sorting, filters and page size in the browser. Try `Grids/SavedSettings`
   to restore preferences and reset the grid to its Python defaults.
 
-- [Grid downloads](readme.md#grid-downloads) support CSV and Excel with
+- [Grid downloads](REFERENCE.md#grid-downloads) support CSV and Excel with
   configurable scopes. `DownloadResponse` serves generated attachments.
   `Grids/Downloads` demonstrates a separate workbook with server-only rows.
 
-- [Live dashboards](readme.md#synchronized-dashboard-updates) can group
+- [Live dashboards](REFERENCE.md#synchronized-dashboard-updates) can group
   multiple updates into one replayable tick. Try `LiveData/dashboard` for
   a positions tree, verified totals and a rolling P&L chart.
 
-- [Grid editing](readme.md#saving-grid-edits) supports Save and Cancel,
+- [Grid editing](REFERENCE.md#saving-grid-edits) supports Save and Cancel,
   whole-frame submission, immediate saves and per-cell validation errors.
   Try the three modes in `Grids/EditPositions`.
 
-- [Live table verification](readme.md#optional-live-table-verification)
+- [Live table verification](REFERENCE.md#optional-live-table-verification)
   checks a complete grid against its publisher at a chosen update or time
   interval. The P&L demo shows how to detect two offsetting errors.
 
@@ -104,7 +108,7 @@
 
 - Ship the [example sources and data](examples/README.md) in every install.
 - Use `python -m ionbus_flapi.setup_project dev_demo --example --link`
-  to [link the bundled examples](readme.md#link-examples-for-development)
+  to [link the bundled examples](REFERENCE.md#link-examples-for-development)
   or `python -m ionbus_flapi.link_examples` in an existing checkout.
 - Install browser libraries side by side. Startup selects the newest
   complete local version per library unless pinned in YAML with
@@ -116,9 +120,9 @@
 
 - Added `ionbus-flapi[example]` and `setup_project --example` to
   download a demo server from GitHub.
-- JavaScript forms can [refresh dependent choices](readme.md#dependent-choices-in-javascript-forms)
+- JavaScript forms can [refresh dependent choices](REFERENCE.md#dependent-choices-in-javascript-forms)
   from a POST endpoint with `js_suggest_function` and `js_suggest_fields`.
-- Opt in to [two-axis scrolling](readme.md#two-axis-scrolling-and-frozen-panes)
+- Opt in to [two-axis scrolling](REFERENCE.md#two-axis-scrolling-and-frozen-panes)
   with `FrameComponent(..., two_axis_scroll=True)`.
 - Added `setup_project --local-assets` and `python -m ionbus_flapi.setup_assets`.
   Local hosting can select newer jQuery and Plotly.js releases than
@@ -158,7 +162,7 @@ bundles still include Flask, FastAPI and Dash. Requiring Robyn would
 block installation on platforms such as Apple Silicon with Conda.
 For all three servers and Dash, use `ionbus-flapi[all,robyn]` or combine
 `ionbus-flapi-all` and `ionbus-flapi-robyn`. See the
-[platform instructions](readme.md#why-robyn-is-separate).
+[platform instructions](INSTALL.md#why-robyn-is-separate).
 
 Select the experimental Robyn backend with `app_type: robyn` after installing
 `ionbus-flapi[robyn]`. It serves pages, APIs and LiveData without Flask or
@@ -194,7 +198,7 @@ their server dependencies. To keep Flask, FastAPI and Dash, use
 `ionbus-flapi-all` with Conda or Pixi, or `ionbus-flapi[all]` with pip.
 For one server, install `ionbus-flapi-flask` or `ionbus-flapi-fastapi`
 with Conda or Pixi. These correspond to the pip extras `[flask]` and
-`[fastapi]`. See the [installation guide](readme.md#installation).
+`[fastapi]`. See the [installation guide](INSTALL.md).
 The YAML `app_type` setting still defaults to `flask`.
 
 ### Added

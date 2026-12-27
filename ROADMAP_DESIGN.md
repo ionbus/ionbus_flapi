@@ -54,7 +54,7 @@ Try `FormComponent`, `FrameComponent`, `ColumnsContainer` and
 use SSE IDs and idle heartbeats on all three backends. A successful reconnect
 alone cannot establish that data is current. The defaults are a 10-second
 timeout and a queue limit of 10,000 messages per tab. See
-[configuration and limits](readme.md#live-feed-reliability).
+[configuration and limits](REFERENCE.md#live-feed-reliability).
 
 | Interruption policy | Behavior |
 |---|---|
@@ -89,7 +89,7 @@ Flask, FastAPI and Robyn.
 
 ## Verified live tables
 
-**V1 and E4 implemented.** See [the API and message format](readme.md#optional-live-table-verification),
+**V1 and E4 implemented.** See [the API and message format](REFERENCE.md#optional-live-table-verification),
 [the publisher](examples/LiveData/verified_pnl.py) and
 [the walkthrough](examples/README.md#verified-pl).
 

@@ -1,12 +1,17 @@
 """Exercise the example installer without network access."""
 
+import runpy
 import sys
 
 import pytest
 import yaml
+from fastapi.testclient import TestClient
 
+import ionbus_flapi as flapi
 from ionbus_flapi import example_project as example
 from ionbus_flapi import setup_assets as assets
+from ionbus_flapi.app import _register_core_routes
+from ionbus_flapi.routing import URLreg
 from ionbus_flapi.setup_project import main
 
 
@@ -113,3 +118,39 @@ def test_optional_assets_and_retry(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "argv", ["download_javascript", str(project)])
     assets.main()
     assert calls == [(project, {}), (project, {})]
+
+
+def test_empty_project_serves_hello(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["setup_project", "my_app", "--empty"])
+    main()
+    monkeypatch.chdir(tmp_path / "my_app")
+    project = tmp_path / "my_app"
+    config = yaml.safe_load((project / "config/local.yaml").read_text())
+    assert config["app_type"] == "fastapi"
+    assert config["host"] == "127.0.0.1"
+    assert config["port"] == 5080
+    assert (project / "static/base.css").is_file()
+    assert not (project / "Sample").exists()
+    assert not (project / "sampleData").exists()
+
+    monkeypatch.setattr(URLreg, "address_set", set())
+    monkeypatch.setattr(URLreg, "endpoints", {})
+    monkeypatch.setattr(URLreg, "api_docs", {})
+    monkeypatch.setattr(sys, "argv", ["app.py", "config/local.yaml"])
+    monkeypatch.setattr(flapi, "serve", _register_core_routes)
+    runpy.run_path("app.py", run_name="__main__")
+    client = TestClient(flapi.get_flapi().get_app())
+    assert 'href="/My_App/Hello"' in client.get("/My_App/").text
+    assert "Hello from Flapi!" in client.get("/My_App/Hello").text
+
+
+def test_empty_and_example_are_exclusive(tmp_path, monkeypatch):
+    project = tmp_path / "demo"
+    monkeypatch.setattr(
+        sys, "argv", ["setup_project", str(project), "--empty", "--example"]
+    )
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 2
+    assert not project.exists()
