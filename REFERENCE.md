@@ -390,11 +390,17 @@ grid = FrameComponent(
 ```
 
 - `revision` is the global snapshot revision. Supply `cell_history` as
-  the latest committed change for each changed cell in ascending revision
-  order. Untouched cells start at revision zero.
+  the latest committed change for each changed cell plus any recent
+  activity, deduplicated and sorted by ascending revision. The last 50
+  entries are visible. Untouched cells start at revision zero.
 - **Save** sends each draft separately. `immediate` sends on completion
-  of an edit. `all_rows` is unsupported. A request looks like
-  `{"id":"AAPL","field":"Quantity","old":100,"new":150.3,"revision":0}`.
+  of an edit. `all_rows` is unsupported. A sample request follows.
+
+  ```json
+  {"id":"AAPL","field":"Quantity","old":100,"new":150.3,"revision":0,
+   "transaction_id":"42e3d8ea5294411bb73302b882d4e1a5"}
+  ```
+
   Check the original value and per-cell revision atomically. Derive the
   actor from `get_request_context().authenticated_user` and check access
   on every write. Use `require_json_post` on the POST handler.
@@ -405,9 +411,18 @@ grid = FrameComponent(
 
   ```json
   {"revision":1,"actor":"bob","timestamp":"2026-12-27T15:30:00+00:00",
-   "id":"AAPL","field":"Quantity","old":100,"new":150}
+   "id":"AAPL","field":"Quantity","old":100,"new":150,
+   "transaction_id":"42e3d8ea5294411bb73302b882d4e1a5"}
   ```
 
+- Echo the browser's 32-character hexadecimal `transaction_id` on success
+  in both the reply and the event. This ID correlates one save attempt
+  with its notification. Always check permissions and revisions separately.
+  A matching event clears the draft even after an HTTP timeout. Changing
+  the draft invalidates the pending ID. Retrying creates a new ID.
+  If the earlier save succeeded but its notification arrives after
+  the retry, check the activity list and choose **Use latest** when
+  the committed value is correct.
 - The response acknowledges the edit. The ordered stream updates the
   verified data and activity exactly once. The browser displays a separate
   copy with drafts overlaid by stable ID. Inserts and deletes can use
@@ -416,7 +431,7 @@ grid = FrameComponent(
 - Return `{"ok":false,"message":"…","conflict":latest_record}` on a
   stale edit. Omit `conflict` on a denial. Neither rejection broadcasts.
   Retry checks the latest displayed revision again. Reload after a
-  verification failure. A timeout leaves the draft available to review.
+  verification failure. A timeout without confirmation leaves the draft available to review.
 
 #### Two-axis scrolling and frozen panes
 
@@ -492,6 +507,10 @@ For large exports, configure `exports` to link directly to server routes.
 Each receives the filters and sort without the page bounds. Apply the same
 authorization there. Return `StreamDownloadResponse(chunks, filename, content_type)`
 where `chunks` yields bytes. Resolve request identity before iteration.
+By default Flapi reads the first chunk before sending attachment headers.
+A failure at that stage returns HTTP 500. FastAPI does this in a worker
+thread. Pass `prime=False` only if you need headers sent immediately and
+accept that even an initial generation error may leave a partial download.
 The [paged orders example](examples/README.md#server-paged-orders) writes
 CSV incrementally and spools write-only Excel workbooks to temporary disk,
 repeating the header every 1,048,575 data rows. Budget disk space for the
@@ -517,7 +536,10 @@ def export(rows, excel=False):
 
 `csv_chunks` includes a UTF-8 BOM and prefixes formula-like text with an
 apostrophe. Numeric values remain numeric. `xlsx_chunks` writes text as
-literal strings, including headers. For a custom openpyxl workbook use
+literal strings, including headers. Missing values produce blank cells in
+both formats. Excel exports strip unsupported control characters and
+convert timezone-aware datetimes to UTC before removing timezone info.
+For a custom openpyxl workbook use
 `append_xlsx_row(sheet, values)` for each header and data row.
 Excel requires openpyxl and finishes building the file before transmitting
 the first byte. Allow space for temporary sheet XML and the final workbook.
@@ -660,7 +682,15 @@ or incorrect key, invalid host, or missing required identity denies access.
 With `require_identity: false`, the proxy key and host are still mandatory.
 Changing the identity header also requires updating the proxy configuration.
 Legacy `use_proxy` configurations without these options retain their
-previous forwarded-host checks.
+previous forwarded-host checks for `request.user`. These checks do not
+establish a verified identity. In this mode `authenticated_user` stays
+`None` and the identity examples are hidden. Use stable ASCII identifiers
+across backends because header decoding can differ for non-ASCII text.
+In verified mode static files require the proxy too. Robyn reads each
+static file into memory and omits cache validators and range support.
+Use a dedicated download endpoint for large files. FastAPI rejects
+custom WebSocket connections in this mode until a verified WebSocket
+adapter is available.
 
 Keep the backend private and the secret off the public network. A local
 process that can read the secret can impersonate the proxy. This development
@@ -1321,6 +1351,11 @@ returns the versioned URL with the application's proxy prefix.
 
 Pin versions you have tested together. Flapi selects each library
 independently, so test the combination when upgrading.
+
+The jqWidgets CDN URL is unversioned. Use local version pins for
+reproducible deployments. When `asset_source` is absent, Flapi also
+recognizes the old `static/jqwidgets` and `static/plotly` directories
+even if no asset settings are present.
 
 Older YAML files that specify `local_assets`, `jqx_local`, `plotly_local`
 or `plotly_version` keep their previous behavior until you set

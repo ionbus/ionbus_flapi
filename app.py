@@ -9,8 +9,10 @@ import inspect
 import os
 from functools import partial
 from importlib import import_module
+from mimetypes import guess_type
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from urllib.parse import unquote
 
 import yaml
 
@@ -22,7 +24,12 @@ from ionbus_flapi.config import (
     set_app_name,
 )
 from ionbus_flapi.errors import InitializationError, NotInitializedError
-from ionbus_flapi.response import wrap_fastapi_func, wrap_flask_func
+from ionbus_flapi.request import get_request_context
+from ionbus_flapi.response import (
+    wrap_fastapi_func,
+    wrap_flask_func,
+    wrap_robyn_func,
+)
 from ionbus_flapi.routing import (
     HTML_DOCS,
     URLreg,
@@ -38,6 +45,17 @@ if TYPE_CHECKING:
     from fastapi.responses import HTMLResponse
     from flask import Flask, Response
     from robyn import Robyn
+
+# Avoid relying on the Windows registry for browser-critical asset types.
+_STATIC_TYPES = {
+    ".js": "text/javascript",
+    ".mjs": "text/javascript",
+    ".css": "text/css",
+    ".json": "application/json",
+    ".svg": "image/svg+xml",
+    ".woff2": "font/woff2",
+    ".wasm": "application/wasm",
+}
 
 # Module-level state
 _flapi_app: FlapiApp | None = None
@@ -253,18 +271,58 @@ class RobynFlapiApp(FlapiApp):
     def get_app(self) -> Robyn:
         return self.app
 
+    def _register_static(self) -> None:
+        from robyn import HttpMethod, Response  # noqa: PLC0415
+
+        prefix = prepare_url("/static")
+        root = Path("static").resolve()
+        if not get_config("_proxy_key"):
+            self.app.serve_directory(prefix, str(root))
+            return
+
+        # Robyn's native directory server runs outside our request wrapper.
+        def static_file():
+            request = get_request_context()
+            name = unquote(request.base_path[len(prefix) + 1 :])
+            if (
+                name.startswith("/")
+                or ".." in name.split("/")
+                or "\\" in name
+                or ":" in name
+            ):
+                return Response(404, {}, body="Not found")
+            try:
+                path = (root / name).resolve(strict=True)
+                if path.is_relative_to(root) and path.is_file():
+                    kind = (
+                        _STATIC_TYPES.get(path.suffix.lower())
+                        or guess_type(path.name)[0]
+                        or "application/octet-stream"
+                    )
+                    headers = {
+                        "Content-Type": kind,
+                        "X-Content-Type-Options": "nosniff",
+                    }
+                    body = (
+                        b"" if request.method == "HEAD" else path.read_bytes()
+                    )
+                    return Response(200, headers, body=body)
+            except (OSError, RuntimeError, ValueError):
+                pass
+            return Response(404, {}, body="Not found")
+
+        handler = wrap_robyn_func("static", static_file, self.executor)
+        for method in (HttpMethod.GET, HttpMethod.HEAD):
+            self.app.add_route(method, prefix + "/*path", handler)
+
     def serve(self) -> None:
         import signal
         import threading
 
         from robyn import HttpMethod
 
-        from ionbus_flapi.response import wrap_robyn_func
-
         super().serve()
-        self.app.serve_directory(
-            prepare_url("/static"), os.path.abspath("static")
-        )
+        self._register_static()
         missing = wrap_robyn_func(
             "not_found", _not_found_handler, self.executor, status=404
         )
@@ -328,8 +386,6 @@ def _not_found_handler(excp: Exception | None = None) -> str:
 
 def _index_page() -> str:
     """Generate the index/home page listing all endpoints."""
-    from ionbus_flapi.request import get_request_context
-
     title = get_config("title", "Flapi Server")
 
     # Get current theme from cookie

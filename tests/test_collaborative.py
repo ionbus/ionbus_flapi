@@ -102,3 +102,25 @@ def test_browser_drafts():
     subprocess.run(
         ["node", str(root / "tests/shared_editor.js")], check=True, cwd=root
     )
+
+
+def test_activity_after_reload_and_transaction_ids(tmp_path):
+    path = tmp_path / "history.db"
+    store = demo.Positions(path)
+    assert not store.commit("bob", {**edit(200), "transaction_id": []})["ok"]
+    store.commit("bob", edit(190, old=180, field="Target"))
+    base = 0
+    for i in range(52):
+        tx = f"{i:032x}"
+        result = store.commit(
+            "george", {**edit(101 + i, 100 + i, base), "transaction_id": tx}
+        )
+        assert result["change"]["transaction_id"] == tx
+        base = result["change"]["revision"]
+    store.db.close()
+    store = demo.Positions(path)
+    _, latest = store.snapshot()
+    history = store.page_history(latest)
+    assert history[0]["field"] == "Target"
+    assert [c["revision"] for c in history[-50:]] == list(range(4, 54))
+    store.db.close()

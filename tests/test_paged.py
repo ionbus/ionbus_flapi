@@ -180,3 +180,22 @@ def test_page_layout_and_filter_label():
         PagedFrameComponent(
             grid.frame, name="MyGrid", endpoint="/page", sortable=True
         )
+
+
+def test_export_missing_and_timezone_values():
+    openpyxl = pytest.importorskip("openpyxl")
+    time = pd.Timestamp("2026-12-27 10:00", tz="America/New_York")
+    rows = [["\x01=literal", float("nan"), time]]
+    titles = ["text", "missing", "timestamp"]
+    csv_data = b"".join(csv_chunks(titles, rows)).decode("utf-8-sig")
+    assert list(csv.reader(io.StringIO(csv_data)))[1][1] == ""
+    book = openpyxl.load_workbook(
+        io.BytesIO(b"".join(xlsx_chunks(titles, rows)))
+    )
+    assert list(book.active.values)[1] == (
+        "=literal",
+        None,
+        pd.Timestamp("2026-12-27 15:00"),
+    )
+    assert book.active["A2"].data_type == "s"
+    book.close()

@@ -1,8 +1,11 @@
 # Deploy Flapi behind Caddy or Nginx
 
-For development, start with the two-user Caddy example. For a local
-container trial, generate the Compose directory below. For two separate
-hosts, see [native services](#native-services-and-proxmox-lxc).
+- [Develop locally](#local-development) with two Caddy test accounts.
+- [Try containers](#one-compose-file-two-profiles) with either proxy.
+- [Run on separate hosts](#native-services-and-proxmox-lxc) using native services.
+
+Local proxy tests and Compose configuration validation passed on macOS.
+Docker, rootless Podman and separate-host deployment still need live testing.
 
 The example server is a teaching application with shared simulated data.
 Keep it private. Review routes, authorization, data handling and credentials
@@ -66,21 +69,49 @@ podman compose --profile caddy config
 podman compose --profile caddy up --build
 ```
 
-The proxy publishes only loopback port 8443. The app listens on 5051
+The app runs as UID 10001 with all Linux capabilities dropped. A TCP
+healthcheck checks the listener. It does not test login or API responses.
+Both services restart unless stopped. The proxy publishes only loopback
+port 8443. The app listens on 5051
 inside an [internal network](https://docs.docker.com/compose/how-tos/networking/).
 The browser needs CDN access for the example libraries. Keep the project
 directory private. On Windows check the directory ACL. The private
 directory holds the shared key, derived snippets and password hashes.
 Never commit it, dump the expanded proxy configuration or put the secret
-in the image. To rotate, generate a fresh set and replace all three key
-files together, then recreate both services.
+in the image.
+
+To rotate the key, generate a fresh deployment in a sibling directory
+called `new`. Stop both services. From the current deployment directory
+on Unix, replace the three matching files together. Use `install` to
+replace the read-only secret and preserve the required modes.
+
+```sh
+install -m 0444 ../new/private/secret private/secret
+install -m 0600 ../new/private/caddy-key private/caddy-key
+install -m 0600 ../new/private/proxy-key.conf private/proxy-key.conf
+```
+
+Recreate both services so the bind mounts pick up the new files.
+
+**Protect the generated directories.** On Unix both the project and
+`private/` are owner-only (0700). The `private/secret` file is 0444
+so the unprivileged app can read its individual read-only bind mount
+regardless of host UID. Host privacy depends on the parent directories.
+Do not widen their permissions or copy the secret to a shared directory.
+For native services, install the secret with mode 0600 owned by the
+service account. Check equivalent Windows ACLs before use.
 
 - **Caddy** stores its new local CA and certificates in the
   `certificates` volume. Copy only the public root for inspection with
   `docker compose --profile caddy cp caddy:/srv/data/pki/authorities/local/root.crt ./lab-root.crt`.
   The local development CA is separate.
 - **Nginx** needs a matching localhost certificate chain and private key
-  in `private/localhost.crt` and `private/localhost.key`. For a local
+  in `private/localhost.crt` and `private/localhost.key`. Use Nginx 1.25.1+
+  with the [HTTP/2 module](https://nginx.org/en/docs/http/ngx_http_v2_module.html)
+  for multiple streaming tabs. The example limits request bodies to
+  [16 MiB](https://nginx.org/en/docs/http/ngx_http_core_module.html#client_max_body_size).
+  Adjust this and the application limit together if larger uploads are needed.
+  For a local
   trial with OpenSSL 3, run the following from the generated directory.
   Keep the test key private and replace the pair when it expires.
 
@@ -101,7 +132,9 @@ user's files. The Nginx worker reads only a separately mounted password
 file after dropping privileges. Mounts use shared SELinux labels. Use a
 dedicated directory. Check that the provider honors profiles, shared
 labels and the internal network. Confirm that the app can write its
-cache and Caddy can write its data volume. Inspect UID mappings before
+cache as UID 10001 and Caddy can write its data volume. Existing cache
+volumes may still belong to root. Back up their contents and check the
+volume owner before reusing them. Inspect UID mappings before
 changing ownership. Keep key files private. Record the public root's
 fingerprint and save a disk edit, then run down and up again and verify
 both survived.
@@ -126,6 +159,9 @@ This layout needs no nested container engine. Example addresses are
    to the app, readable by that account. Install `flapi.service` under
    `/etc/systemd/system/`, run `systemctl daemon-reload` and
    `systemctl enable --now flapi`. Check `journalctl -u flapi`.
+   Download static files before starting the service. The unit makes
+   project files read-only. Keep logs and other mutable state under
+   `/var/lib/flapi` or explicitly grant narrow writable paths.
 3. On the proxy host use the generated configuration for your chosen
    proxy. Replace `app:5051` with `10.20.0.11:5051`. Match the external
    hostname and port to `public_url`. Provision real user accounts and
@@ -139,9 +175,11 @@ This layout needs no nested container engine. Example addresses are
    `caddy validate --config /etc/caddy/Caddyfile`. The example disables
    the admin API, so restart the service for changes.
 5. For Nginx, install the full config as `/etc/nginx/nginx.conf` on a
-   dedicated host. Set `listen 443 ssl`, `server_name`, certificate
-   paths and upstream. Use `/etc/nginx/private/proxy-key.conf` for the
-   include and an absolute path to an htpasswd file readable by the
+   dedicated host. Set `listen 443 ssl;`, `server_name`, certificate
+   paths and upstream. With Nginx older than 1.25.1, remove `http2 on;`
+   and use `listen 443 ssl http2;` instead. Use
+   `/etc/nginx/private/proxy-key.conf` for the include and an absolute
+   path to an htpasswd file readable by the
    worker. Check bcrypt support in the target system's crypt library.
    Set PID and temporary paths for the distribution's service unit,
    then run `nginx -t` before restarting. Preserve
@@ -160,7 +198,7 @@ writes. Authentication alone does not grant access to every row.
 
 For a private tailnet trial on the proxy host, keep basic authentication.
 Use the generated Caddyfile with the correct private backend address.
-Change the site to `http://127.0.0.1:8080`, add `bind 127.0.0.1`, and
+Change the site to `http://:8080`, add `bind 127.0.0.1`, and
 remove `tls internal`. Run [Tailscale Serve](https://tailscale.com/kb/1242/tailscale-serve)
 on that same host with `tailscale serve --bg http://127.0.0.1:8080`.
 Use the HTTPS hostname from `tailscale serve status` as Flapi's

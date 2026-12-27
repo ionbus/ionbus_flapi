@@ -92,7 +92,7 @@ def fix_stock_sym(value: str) -> str:
 
 def initialize() -> None:
     """Initialize Grid Endpoints."""
-    if get_config("use_proxy"):
+    if get_config("public_url"):
         identity.register()
     if get_config("public_url") and get_config("require_identity"):
         collaborative.register()

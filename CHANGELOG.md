@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+### Fixed
+
+- Verified identity now requires the configured proxy key. Robyn protects
+  static files in verified mode. FastAPI rejects unverified WebSockets.
+- Existing projects using unversioned static directories retain their
+  local paths when asset settings are omitted.
+- Exports handle missing values, invalid Excel control characters and
+  timezone-aware dates. Failure before the first chunk returns HTTP 500
+  by default. FastAPI prepares that chunk in a worker thread.
+- Collaborative saves reconcile delayed events using transaction IDs.
+  Reloading restores the last 50 activity entries.
+
+### Deployment validation
+
+- Nginx enables HTTP/2 and a 16 MiB request limit. The example app
+  container uses a non-root user. Both Compose profiles passed config
+  validation. Live Docker, Podman and separate-host trials are pending.
+
 ### Added
 
 - [Browser library selection](REFERENCE.md#host-the-browser-libraries-locally)

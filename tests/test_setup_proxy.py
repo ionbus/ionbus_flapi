@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import io
+import os
+import stat
 
 import pytest
 import yaml
 
-from ionbus_flapi import InitializationError, setup_proxy
+from ionbus_flapi import InitializationError, run_proxy, setup_proxy
 from ionbus_flapi.proxy import configure_proxy
 from ionbus_flapi.setup_deployment import prepare
 
@@ -27,6 +29,9 @@ def test_prepare(tmp_path, monkeypatch):
     configure_proxy(setup)
     assert setup["require_identity"]
     assert len(setup["_proxy_key"]) == 64
+    if os.name == "posix":
+        secret = setup_proxy.PROXY / "secret"
+        assert stat.S_IMODE(secret.stat().st_mode) == 0o600
     path = setup_proxy.PROXY / "Caddyfile"
     assert "skip_install_trust" in path.read_text()
     path.write_text("custom")
@@ -67,6 +72,10 @@ def test_deployment(tmp_path):
         prepare(target, users)
     private = target / "private"
     key = (private / "secret").read_text()
+    if os.name == "posix":
+        assert stat.S_IMODE(private.stat().st_mode) == 0o700
+        assert stat.S_IMODE(target.stat().st_mode) == 0o700
+        assert stat.S_IMODE((private / "secret").stat().st_mode) == 0o444
     assert len(key) == 64 and key in (private / "proxy-key.conf").read_text()
     assert key in (private / "caddy-key").read_text()
     assert (private / "htpasswd").read_text().startswith("bob:$2a$")
@@ -81,6 +90,10 @@ def test_deployment(tmp_path):
     assert compose["networks"]["backend"]["internal"]
     services = compose["services"]
     assert "ports" not in services["app"]
+    assert services["app"]["cap_drop"] == ["ALL"]
+    assert services["app"]["healthcheck"]
+    assert "USER flapi" in (target / "image/Dockerfile").read_text()
+    assert "http2 on;" in (target / "nginx.conf").read_text()
     for proxy in ("caddy", "nginx"):
         assert services[proxy]["ports"] == ["127.0.0.1:8443:8443"]
 
@@ -99,3 +112,13 @@ def test_proxy_keeps_asset_selection(tmp_path, monkeypatch):
     proxy = setup_proxy._local_config()
     assert "asset_source" not in proxy
     assert proxy["jqx_local"] and not proxy["plotly_local"]
+
+
+def test_run_proxy_requires_config(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    setup_proxy.PROXY.mkdir()
+    for file in ("Caddyfile", "users", "secret"):
+        (setup_proxy.PROXY / file).touch()
+    setup_proxy.executable().touch()
+    with pytest.raises(SystemExit, match="setup_proxy --dev"):
+        run_proxy.main()

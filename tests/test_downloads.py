@@ -5,6 +5,7 @@ import csv
 import datetime as dt
 import shutil
 import subprocess
+import threading
 from io import BytesIO
 from pathlib import Path
 
@@ -258,3 +259,94 @@ def test_binary_stream_lifetime(backend, disconnect):
             received.extend(body)
     assert received == ([b"one"] if disconnect else [b"one", b"two"])
     assert closed == [True]
+
+
+@pytest.mark.parametrize("backend", ["fastapi", "flask", "robyn"])
+def test_export_fails_before_headers(backend):
+    pytest.importorskip(backend)
+
+    def broken():
+        raise ValueError("internal query details")
+        yield b""
+
+    reply = StreamDownloadResponse(broken(), "data.xlsx")
+    transport = getattr(reply, "get_" + backend)()
+    if backend == "fastapi":
+        events = []
+
+        async def send(event):
+            events.append(event)
+
+        asyncio.run(transport.stream_response(send))
+        assert events[0]["status"] == 500
+        assert b"content-disposition" not in dict(events[0]["headers"])
+        assert b"internal" not in events[1]["body"]
+    else:
+        assert transport.status_code == 500
+        assert not transport.headers.get("Content-Disposition")
+
+
+def test_fastapi_prepares_in_worker():
+    threads = []
+
+    def source():
+        threads.append(threading.get_ident())
+        yield b"first"
+
+    async def send(event):
+        pass
+
+    reply = StreamDownloadResponse(source(), "data.xlsx")
+    asyncio.run(reply.get_fastapi().stream_response(send))
+    assert threads and threading.get_ident() not in threads
+
+
+def test_download_can_opt_out_of_priming():
+    read = []
+
+    def chunks():
+        read.append(True)
+        yield b"content"
+
+    response = StreamDownloadResponse(chunks(), "report.csv", prime=False)
+    transport = response.get_flask()
+    assert read == []
+    assert transport.data == b"content"
+    assert read == [True]
+
+
+@pytest.mark.parametrize("first_chunk", [True, False])
+def test_fastapi_disconnect_during_next(first_chunk):
+    reading = threading.Event()
+    release = threading.Event()
+    finished = threading.Event()
+
+    def chunks():
+        try:
+            if not first_chunk:
+                yield b"first"
+            reading.set()
+            assert release.wait(5)
+            yield b"second"
+        finally:
+            finished.set()
+
+    async def send(event):
+        pass
+
+    # Keep the source alive so garbage collection cannot mask a missed close.
+    source = chunks()
+
+    async def disconnect():
+        transport = StreamDownloadResponse(source, "report.csv").get_fastapi()
+        task = asyncio.create_task(transport.stream_response(send))
+        try:
+            assert await asyncio.to_thread(reading.wait, 5)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        finally:
+            release.set()
+
+    asyncio.run(disconnect())
+    assert finished.wait(5)

@@ -100,7 +100,9 @@ class HTTPRequest:
         req = HTTPRequest()
         req.request_provider = RequestProvider.Flask
         req.request = flask.request
-        req._proxy_verified = flask.request.environ.get("flapi.proxy_verified", False)
+        req._proxy_verified = flask.request.environ.get(
+            "flapi.proxy_verified", False
+        )
 
         # Match FastAPI and Robyn when a query key occurs more than once.
         req.query_params = dict(flask.request.args.items(multi=True))
@@ -205,7 +207,11 @@ class HTTPRequest:
         headers = request.headers
         req.headers = {k.lower(): v for k, v in headers.items()}
         if get_config("_proxy_key"):
-            for field in (get_config("identity_header"), "x-flapi-proxy", "host"):
+            for field in (
+                get_config("identity_header"),
+                "x-flapi-proxy",
+                "host",
+            ):
                 if len(headers.get_all(field)) > 1:
                     req.headers[field] = ","
             headers.set("x-flapi-proxy", "")
@@ -339,7 +345,7 @@ def set_cookie(
     secure: bool = False,
     samesite: str = "Lax",
 ) -> None:
-    """Set a cookie on all backends. Use max_age=None for a session cookie."""
+    """Cookies default to 3650 days. Use max_age=None for a session cookie."""
     if samesite.lower() not in {"lax", "strict", "none"}:
         raise ValueError("Expected SameSite Lax, Strict or None")
     if samesite.lower() == "none" and not secure:

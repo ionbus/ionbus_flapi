@@ -61,33 +61,27 @@ def download(destination: Path) -> None:
     with tempfile.TemporaryDirectory(dir=destination.parent) as temp:
         archive = Path(temp) / "archive"
         digest = hashlib.sha256()
-        with (
-            urlopen(url, timeout=60) as response,
-            archive.open("wb") as output,
-        ):
-            while block := response.read(1024 * 1024):
-                digest.update(block)
-                output.write(block)
+        with urlopen(url, timeout=60) as response:
+            with archive.open("wb") as output:
+                while block := response.read(1024 * 1024):
+                    digest.update(block)
+                    output.write(block)
         if digest.hexdigest() != DIGESTS[key]:
             raise ValueError("Caddy download failed SHA-256 verification")
         binary = Path(temp) / destination.name
         if ext == "zip":
-            with (
-                zipfile.ZipFile(archive) as package,
-                package.open("caddy.exe") as src,
-            ):
-                with binary.open("wb") as output:
-                    shutil.copyfileobj(src, output)
+            with zipfile.ZipFile(archive) as package:
+                with package.open("caddy.exe") as src:
+                    with binary.open("wb") as output:
+                        shutil.copyfileobj(src, output)
         else:
             with tarfile.open(archive) as package:
                 member = package.getmember("caddy")
                 if not member.isfile():
                     raise ValueError("Invalid Caddy executable")
-                with (
-                    package.extractfile(member) as src,
-                    binary.open("wb") as output,
-                ):
-                    shutil.copyfileobj(src, output)
+                with package.extractfile(member) as src:
+                    with binary.open("wb") as output:
+                        shutil.copyfileobj(src, output)
         binary.chmod(0o700)
         binary.replace(destination)
 
@@ -139,7 +133,10 @@ def _local_config() -> dict:
     if base.is_file():
         defaults = yaml.safe_load(base.read_bytes())
         for key in (
-            "proxy_prefix", "asset_source", "asset_versions", *LEGACY_ASSET_KEYS
+            "proxy_prefix",
+            "asset_source",
+            "asset_versions",
+            *LEGACY_ASSET_KEYS,
         ):
             if key in defaults:
                 config[key] = defaults[key]
@@ -181,9 +178,11 @@ def prepare(binary: Path | None = None) -> None:
     if not (PROXY / "Caddyfile").exists():
         shutil.copyfile(TEMPLATE, PROXY / "Caddyfile")
     if not (PROXY / "secret").exists():
-        with (PROXY / "secret").open("x") as stream:
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+        with os.fdopen(
+            os.open(PROXY / "secret", flags, 0o600), "w"
+        ) as stream:
             stream.write(secrets.token_hex(32))
-        (PROXY / "secret").chmod(0o600)
     CONFIG.parent.mkdir(exist_ok=True)
     if not CONFIG.exists():
         CONFIG.write_text(

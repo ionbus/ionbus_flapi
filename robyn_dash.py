@@ -26,7 +26,7 @@ def _dispatch(server, address, request):
     req = HTTPRequest.from_robyn(request)
     try:
         req.user = Endpoint.verify_request(req)
-        if get_config("use_proxy"):
+        if get_config("_proxy_key"):
             req.authenticated_user = req.user or None
     except (BadAccessError, AuthenticationError) as error:
         return Response(

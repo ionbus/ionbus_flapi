@@ -316,6 +316,7 @@ def test_auto_switches_only_after_restart(tmp_path, monkeypatch, registry):
     (vendor / "plotly/1.2.3/plotly.min.js").unlink()
     initialize({**config, "asset_source": "auto"})
     assert browser_headers() == headers
+    assert "local set incomplete" in messages[-1]
     with pytest.raises(
         InitializationError, match="plotly.*download_javascript"
     ):
@@ -364,3 +365,14 @@ def test_legacy_asset_paths(tmp_path, monkeypatch):
     headers = browser_headers()
     assert "/static/jqwidgets/jqx-all.js" in headers
     assert "cdn.plot.ly/plotly-2.0.0.min.js" in headers
+
+
+@pytest.mark.parametrize("folder", ["jqwidgets", "plotly"])
+def test_implicit_legacy_assets(tmp_path, monkeypatch, folder):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "static" / folder).mkdir(parents=True)
+    initialize({"app_type": "fastapi"})
+    assert "/static/jqwidgets/" in browser_headers()
+    assert "/static/plotly/plotly-3.3.1.min.js" in browser_headers()
+    initialize({"app_type": "fastapi", "asset_source": "auto"})
+    assert "cdn.plot.ly" in browser_headers()

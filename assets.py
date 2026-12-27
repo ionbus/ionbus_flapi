@@ -91,8 +91,12 @@ LEGACY_ASSET_KEYS = (
 def configure_assets(config: dict, vendor: Path) -> str:
     """Resolve assets before publishing the config. Return a startup summary."""
     pins = config.get("asset_versions")
-    legacy = "asset_source" not in config and any(
-        key in config for key in LEGACY_ASSET_KEYS
+    legacy = "asset_source" not in config and (
+        any(key in config for key in LEGACY_ASSET_KEYS)
+        or any(
+            (vendor.parent / name).is_dir()
+            for name in ("jqwidgets", "plotly")
+        )
     )
     if legacy:
         # Preserve existing per-library paths and opt-outs for older YAML.
@@ -139,4 +143,7 @@ def configure_assets(config: dict, vendor: Path) -> str:
                 "Browser assets: CDN with legacy local files for "
                 + ", ".join(local)
             )
-    return "Browser assets: CDN (browser internet access required)"
+    reason = ""
+    if not legacy and source == "auto" and vendor.is_dir():
+        reason = "local set incomplete, "
+    return f"Browser assets: CDN ({reason}browser internet access required)"

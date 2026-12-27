@@ -458,11 +458,16 @@ so normal projects need no proxy files or accounts.
   single local measurements are examples, not timeout guarantees.
 - [x] Validated the generated Caddyfile, a loopback Nginx configuration
   and both Compose profiles with the standalone Compose CLI.
+- [x] Release review follow-up. Retested Nginx with HTTP/2 enabled,
+  verified static files and duplicate identity and key headers on all
+  three backends. Two-session WebKit checks passed on FastAPI and Robyn.
 - [ ] Run both profiles on Docker and rootless Podman after publication.
-  Check volume permissions, bcrypt support, TLS renewal, database and
-  certificate persistence across recreation.
-- [ ] Validate the separate proxy and app hosts, firewall, systemd,
-  Tailscale and Google account restrictions in the home lab.
+  Confirm that the non-root app can read its secret and write its cache,
+  including existing volumes. Check bcrypt support, TLS renewal, database
+  and certificate persistence across recreation.
+- [ ] Validate the separate proxy and app hosts, firewall, systemd write
+  restrictions, Tailscale hostname and Google account restrictions in
+  the home lab.
 
 ## Open implementation questions
 

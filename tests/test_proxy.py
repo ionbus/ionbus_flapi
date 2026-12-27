@@ -1,10 +1,13 @@
 """Proxy policy and request consistency across Flapi backends."""
 
+import asyncio
 import socket
 
 import pytest
 
 import ionbus_flapi as flapi
+from ionbus_flapi import config
+from ionbus_flapi.proxy import FastAPIProxy, configure_proxy
 from ionbus_flapi.routing import URLreg
 
 
@@ -112,8 +115,6 @@ def test_dash_proxy(backend):
     "backend", ["flask", "fastapi", "robyn"], indirect=True
 )
 def test_fixed_origin_and_identity(backend, tmp_path, monkeypatch):
-    from ionbus_flapi import config
-    from ionbus_flapi.proxy import configure_proxy
 
     secret = tmp_path / "secret"
     secret.write_text("x" * 64)
@@ -160,7 +161,94 @@ def test_fixed_origin_and_identity(backend, tmp_path, monkeypatch):
     assert user == "bob"
     assert url.rstrip("/") == "https://localhost:8443/who"
     assert supplied == "None"
+    for name in ("X-Login", "X-Flapi-Proxy"):
+        if backend.server_type() == "Robyn":
+            # Robyn's test client accepts a dictionary. Add the second
+            # header to its multidict before the adapter reads the request.
+            original = flapi.request.HTTPRequest.from_robyn
+
+            def repeated(request, name=name, original=original):
+                request.headers.append(name, headers[name])
+                return original(request)
+
+            with monkeypatch.context() as patch:
+                patch.setattr(
+                    flapi.request.HTTPRequest,
+                    "from_robyn",
+                    staticmethod(repeated),
+                )
+                assert fetch(headers).status_code == 403
+        else:
+            assert (
+                fetch([*headers.items(), (name, headers[name])]).status_code
+                == 403
+            )
     options["require_identity"] = False
     assert fetch(
         {k: v for k, v in headers.items() if k != "X-Login"}
     ).text.startswith("None|")
+
+
+@pytest.mark.parametrize(
+    "backend", ["flask", "fastapi", "robyn"], indirect=True
+)
+def test_legacy_user_is_not_authenticated(backend):
+    def identity():
+        request = flapi.get_request_context()
+        return f"{request.user}|{request.authenticated_user}"
+
+    flapi.register_endpoint(None, "legacy", identity, show_in_dir=False)
+    reply = client_for(backend).get("/legacy", headers=USER)
+    assert reply.text == "alice|None"
+
+
+@pytest.mark.parametrize("backend", ["robyn"], indirect=True)
+def test_verified_static(backend, tmp_path, monkeypatch):
+
+    monkeypatch.chdir(tmp_path)
+    root = tmp_path / "static"
+    (root / "js").mkdir(parents=True)
+    (root / "js/test.js").write_text("ok")
+    (tmp_path / "private.txt").write_text("private")
+    monkeypatch.setattr(
+        config,
+        "_config",
+        {
+            **config._config,
+            "public_url": "https://localhost",
+            "_proxy_key": "a" * 64,
+            "identity_header": "x-login",
+            "require_identity": True,
+        },
+    )
+    # Simulate a host registry returning text/plain for scripts.
+    monkeypatch.setattr(
+        "ionbus_flapi.app.guess_type", lambda _: ("text/plain", None)
+    )
+    backend._register_static()
+    client = client_for(backend)
+    headers = {"Host": "localhost", "X-Login": "bob"}
+    assert (
+        client.get("/static/js/test.js", headers=headers).status_code == 403
+    )
+    headers["X-Flapi-Proxy"] = "a" * 64
+    reply = client.get("/static/js/test.js", headers=headers)
+    assert reply.status_code == 200 and reply.text == "ok"
+    assert reply.headers.get("Content-Type") == "text/javascript"
+    assert reply.headers.get("X-Content-Type-Options") == "nosniff"
+    for path in ("missing", "js", "%2e%2e/private.txt"):
+        assert (
+            client.get("/static/" + path, headers=headers).status_code == 404
+        )
+
+
+def test_verified_proxy_rejects_unhandled_websocket(monkeypatch):
+
+    monkeypatch.setattr(config, "_config", {"_proxy_key": "secret"})
+    events = []
+
+    async def send(event):
+        events.append(event)
+
+    asyncio.run(FastAPIProxy(None)({"type": "websocket"}, None, send))
+    assert events == [{"type": "websocket.close", "code": 1008}]

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from datetime import datetime, timezone
 from html import escape
@@ -72,10 +73,25 @@ class Positions:
         frame = pd.DataFrame.from_dict(rows, orient="index").sort_index()
         return frame.rename_axis("Symbol").reset_index(), history
 
+    def page_history(self, latest):
+        """Keep every cell's baseline even if it predates the activity list."""
+        recent = self.db.execute(
+            "SELECT * FROM history ORDER BY revision DESC LIMIT 50"
+        )
+        changes = {c["revision"]: c for c in latest}
+        changes.update((c["revision"], dict(c)) for c in recent)
+        return [changes[r] for r in sorted(changes)]
+
     def commit(self, actor, data):
         # Replace this demo grant with your application's per-cell policy.
         if actor not in ("bob", "george") or not isinstance(data, dict):
             return {"ok": False, "message": "Permission denied."}
+        transaction = data.get("transaction_id")
+        if transaction is not None and (
+            not isinstance(transaction, str)
+            or not re.fullmatch(r"[0-9a-f]{32}", transaction)
+        ):
+            return {"ok": False, "message": "Invalid transaction ID."}
         symbol, field = data.get("id"), data.get("field")
         if symbol not in ("AAPL", "MSFT") or field not in FIELDS:
             return {"ok": False, "message": "Position is read-only."}
@@ -127,6 +143,10 @@ class Positions:
                 "(:revision,:actor,:timestamp,:id,:field,:old,:new)",
                 change,
             )
+        # Correlate this live notification with the originating tab. The
+        # revision remains the persistent identifier in the audit log.
+        if transaction is not None:
+            change["transaction_id"] = transaction
         return {"ok": True, "change": change}
 
 
@@ -194,7 +214,7 @@ class SharedGrid:
                 update_id="Symbol",
                 verify_key="Symbol",
                 revision=history[-1]["revision"] if history else 0,
-                cell_history=history,
+                cell_history=self.stores[store].page_history(history),
                 sortable=True,
                 format_dict={c: {"width": 155} for c in frame.columns},
             )

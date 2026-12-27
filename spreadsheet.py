@@ -6,6 +6,7 @@ import csv
 import re
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from decimal import Decimal
 from io import StringIO
 from itertools import chain
@@ -14,12 +15,23 @@ from pathlib import Path
 from tempfile import TemporaryFile
 from typing import Any
 
+from pandas import isna
+from pandas.api.types import is_scalar
+
 # Match grid_download.js, including full-width formula characters.
 _FORMULA = re.compile(r"^[\s\x00-\x1f\ufeff]*[=+@\-＝＋－＠]|^[\t\r\n]")
 _ROWS = Iterable[Iterable[object]]
 
 
+def _missing(value: object) -> bool:
+    if isinstance(value, Decimal):
+        return value.is_nan()
+    return is_scalar(value) and bool(isna(value))
+
+
 def _csv_cell(value: object) -> object:
+    if _missing(value):
+        return None
     if value is None or isinstance(value, (Real, Decimal)):
         return value
     text = str(value)
@@ -44,11 +56,18 @@ def csv_chunks(header: Iterable[object], rows: _ROWS) -> Iterator[bytes]:
 def append_xlsx_row(sheet: Any, values: Iterable[object]) -> None:
     """Append literal text, including strings beginning with an equals sign."""
     from openpyxl.cell import WriteOnlyCell  # noqa: PLC0415
+    from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE  # noqa: PLC0415
 
     cells = []
     for value in values:
-        if isinstance(value, str):
-            cell = WriteOnlyCell(sheet, value=value)
+        if _missing(value):
+            cells.append(None)
+        elif isinstance(value, datetime) and value.tzinfo is not None:
+            cells.append(value.astimezone(timezone.utc).replace(tzinfo=None))
+        elif isinstance(value, str):
+            cell = WriteOnlyCell(
+                sheet, value=ILLEGAL_CHARACTERS_RE.sub("", value)
+            )
             cell.data_type = "s"
             cells.append(cell)
         else:

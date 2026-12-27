@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const editor = require("node:vm").runInThisContext(
     require("node:fs").readFileSync("grid_shared.js", "utf8") + "\nsharedEditor"
 );
+global.crypto ??= require("node:crypto").webcrypto;
 global.window = {addEventListener(){}};
 global.document = {createElement() {
     return {children: [], append(...args){ this.children.push(...args); },
@@ -81,6 +82,40 @@ async function run() {
     controls[".grid-cancel"].onclick();
     await tick();
     assert.deepEqual(instance.view,rows);
+    const otherCell = {...cell, datafield:"qty"};
+    events.cellvaluechanged({...otherCell,newvalue:35.2});
+    let tx;
+    global.fetch = async (_,options) => {
+        tx = JSON.parse(options.body).transaction_id;
+        throw new Error("timeout");
+    };
+    await controls[".grid-save"].onclick();
+    assert.match(tx, /^[a-f0-9]{32}$/);
+    const notify = (revision, transaction_id) => receive({
+        ...change(revision,20,35,"george"),id:"B",transaction_id
+    });
+    notify(6,"another-tab");
+    assert.equal(feedback.children.length,1);
+    notify(7,tx);
+    await tick();
+    assert.equal(feedback.children.length,0);
+    assert.equal(instance.view[0].qty,35);
+    events.cellvaluechanged({...cell,newvalue:99});
+    await controls[".grid-save"].onclick();
+    events.cellvaluechanged({...cell,newvalue:101});
+    notify(8,tx);
+    await tick();
+    assert.equal(instance.view[0].qty,101);
+    controls[".grid-cancel"].onclick();
+    events.cellvaluechanged({...cell,newvalue:120});
+    global.fetch = async (_,options) => {
+        const id = JSON.parse(options.body).transaction_id;
+        assert.notEqual(id,tx);
+        notify(9,id);
+        throw new Error("late timeout");
+    };
+    await controls[".grid-save"].onclick();
+    assert.equal(feedback.children.length,0);
     instance.freeze();
     assert.equal(instance.canEdit(),false);
 }

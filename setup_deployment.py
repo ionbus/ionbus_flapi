@@ -41,8 +41,10 @@ def prepare(destination: Path, users: Path) -> None:
         path = private / name
         path.write_text(body, encoding="utf-8")
         path.chmod(0o600)
-    # Only the nginx worker needs the hashes after dropping privileges.
-    # The enclosing host directory stays private (0700).
+    # Each container gets only the read-only file it needs. Arbitrary
+    # container UIDs can read the mount without host DAC capabilities.
+    # On the host, both enclosing directories are owner-only (0700).
+    (private / "secret").chmod(0o444)
     (private / "htpasswd").chmod(0o644)
     config = {
         "app_type": "fastapi",
@@ -59,6 +61,7 @@ def prepare(destination: Path, users: Path) -> None:
     (destination / "proxy.yaml").write_text(
         yaml.safe_dump(config, sort_keys=False), encoding="utf-8"
     )
+    (destination / "proxy.yaml").chmod(0o644)
     caddy = (
         TEMPLATE.read_text(encoding="utf-8")
         .replace("\tbind 127.0.0.1\n", "")

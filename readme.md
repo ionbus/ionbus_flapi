@@ -45,7 +45,9 @@ python app.py config/local.yaml
 
 Open the [example server](http://127.0.0.1:5080/Example_Flapi/).
 The project includes a writable copy of the code, sample data and
-[walkthroughs](examples/README.md).
+[walkthroughs](examples/README.md). For the two-user and collaborative
+pages, follow the [local Caddy setup](examples/README.md#local-caddy-and-two-users)
+and start the server with `config/local_proxy.yaml`.
 
 ### Start with an empty server
 

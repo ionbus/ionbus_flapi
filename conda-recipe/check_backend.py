@@ -1,9 +1,18 @@
 """Smoke-test installed Conda packages in conda-build's test environments."""
 
 import sys
+from importlib.resources import files
 from importlib.util import find_spec
 
 from ionbus_flapi import get_flapi, initialize
+
+root = files("ionbus_flapi")
+for asset in (
+    "grid_shared.js",
+    "deployment/Caddyfile",
+    "deployment/nginx.conf",
+):
+    assert (root / asset).is_file(), f"Missing {asset}"
 
 backend, package = sys.argv[1:]
 initialize({"app_type": backend})

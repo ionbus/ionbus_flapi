@@ -504,7 +504,8 @@ python -m ionbus_flapi.setup_proxy --dev
 
 Setup downloads the pinned Caddy archive for x86-64 or ARM64, verifies
 its SHA-256 digest and extracts the executable. To use your own executable
-on first setup, add `--caddy /path/to/caddy`. The prompts create `bob`
+on first setup, add `--caddy /path/to/caddy`. On Windows check that the folder ACL
+limits access to your account. The prompts create `bob`
 and `george`. Only password hashes are saved. To reset one password or
 add a user, run `python -m ionbus_flapi.setup_proxy --add-user bob` and
 restart Caddy. Rerunning setup preserves the Caddyfile and existing users.
@@ -585,7 +586,8 @@ Restart the application to reset this store.
 4. Try simultaneous edits to Quantity and Target on the same row. Both
    saves succeed because they check separate cell revisions.
 5. Switch both windows to **memory / auto**. Press Enter after editing
-   a quantity. Try 150.3 to see a whole number come back. Edit IBM to
+   a quantity. Try 150.3 to see a whole number come back. Ties
+   round to the nearest even number, so 150.5 becomes 150 and 151.5 becomes 152. Edit IBM to
    see a private rejection. The other viewer receives no activity for it.
 6. Switch both to **disk / Save**, edit, save and restart Flapi. The
    positions and their latest changes survive in
@@ -603,5 +605,8 @@ so one denial does not undo other accepted cells.
 
 The example uses one server process. Separate workers would need a
 shared publisher and coordinated snapshots even with shared storage.
-The page shows the last change per cell on load, then up to 50 entries.
+The activity list shows the last 50 changes, including repeat edits to
+the same cell, even after reloading. Each save sends a transaction ID.
+A matching live event confirms the save if its HTTP reply is lost.
+An edit from another tab or an earlier draft cannot confirm a new draft.
 A frozen stream requires a reload. Copy any drafts you want to keep first.

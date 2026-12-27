@@ -12,7 +12,14 @@ from ionbus_flapi.setup_proxy import CONFIG, PROXY, executable
 
 def main() -> None:
     if not all(
-        (PROXY / name).is_file() for name in ("users", "Caddyfile", "secret")
+        path.is_file()
+        for path in (
+            CONFIG,
+            executable(),
+            PROXY / "users",
+            PROXY / "Caddyfile",
+            PROXY / "secret",
+        )
     ):
         raise SystemExit("Run python -m ionbus_flapi.setup_proxy --dev first")
     env = dict(

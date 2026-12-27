@@ -152,6 +152,10 @@ class FastAPIProxy:
         self.app = app
 
     async def __call__(self, scope, receive, send):
+        if scope["type"] == "websocket" and get_config("_proxy_key"):
+            # Flapi has no authenticated WebSocket adapter.
+            await send({"type": "websocket.close", "code": 1008})
+            return
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
 

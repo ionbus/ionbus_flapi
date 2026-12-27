@@ -10,6 +10,7 @@ import secrets
 import socket
 from functools import wraps
 from html import escape
+from threading import Lock
 from typing import TYPE_CHECKING, Any, Callable, ClassVar, Iterable
 from urllib.parse import quote, urlsplit
 
@@ -150,44 +151,136 @@ def _attachment_headers(filename: str, content_type: str) -> dict[str, str]:
     }
 
 
+class _DownloadBody:
+    """Keep close() available even when the cached chunk hasn't been sent."""
+
+    def __init__(self, chunks):
+        self.chunks = chunks
+        self.iterator = None
+        self.first = None
+        self._lock = Lock()
+        self._reading = False
+        self._closed = False
+
+    def prime(self):
+        self.first = next(self, None)
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        with self._lock:
+            if self._closed:
+                raise StopIteration
+            if self.first is not None:
+                chunk, self.first = self.first, None
+                return chunk
+            self._reading = True
+        try:
+            if self.iterator is None:
+                self.iterator = iter(self.chunks)
+            return next(self.iterator)
+        finally:
+            with self._lock:
+                self._reading = False
+                close_pending = self._closed
+            if close_pending:
+                self._close_source()
+
+    def close(self):
+        # Cancellation can arrive while a worker is inside next(). Let
+        # that worker close the source without blocking the event loop.
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+            if self._reading:
+                return
+        self._close_source()
+
+    def _close_source(self):
+        source = self.chunks if self.iterator is None else self.iterator
+        close = getattr(source, "close", None)
+        if close is not None:
+            close()
+
+
 class StreamDownloadResponse(BaseEndpointResponse):
-    """Send a single-use iterator of binary chunks as a private attachment."""
+    """Check the first chunk before sending attachment headers by default."""
 
     def __init__(
         self,
         chunks: Iterable[bytes],
         filename: str,
         content_type: str = "application/octet-stream",
+        *,
+        prime: bool = True,
     ):
         self.headers = _attachment_headers(filename, content_type)
         self.chunks = chunks
+        self.prime = prime
+
+    def _prepare(self, body):
+        try:
+            if self.prime:
+                body.prime()
+            return body
+        except Exception:
+            body.close()
+            logger.exception("Failed to start download")
+            return _JsonRejection(500, "Could not generate download.")
 
     def get_flask(self):
         from flask import Response
 
-        return Response(self.chunks, headers=self.headers)
+        body = self._prepare(_DownloadBody(self.chunks))
+        if isinstance(body, _JsonRejection):
+            return body.get_flask()
+        return Response(body, headers=self.headers)
 
     def get_fastapi(self):
         from fastapi.responses import StreamingResponse
+        from starlette.concurrency import (  # noqa: PLC0415
+            iterate_in_threadpool,
+            run_in_threadpool,
+        )
 
-        chunks = iter(self.chunks)
+        prepare = self._prepare
+        body = _DownloadBody(self.chunks)
 
         class DownloadStream(StreamingResponse):
             async def stream_response(self, send):
                 try:
+                    # Preparing the first Excel chunk can take several seconds.
+                    result = await run_in_threadpool(prepare, body)
+                    if isinstance(result, _JsonRejection):
+                        error = result.get_fastapi()
+                        await send(
+                            {
+                                "type": "http.response.start",
+                                "status": error.status_code,
+                                "headers": error.raw_headers,
+                            }
+                        )
+                        await send(
+                            {"type": "http.response.body", "body": error.body}
+                        )
+                        return
+                    self.body_iterator = iterate_in_threadpool(body)
                     await super().stream_response(send)
                 finally:
-                    close = getattr(chunks, "close", None)
-                    if close is not None:
-                        close()
+                    body.close()
 
-        return DownloadStream(chunks, headers=self.headers)
+        return DownloadStream((), headers=self.headers)
 
     def get_robyn(self):
         from robyn import Headers, StreamingResponse
 
+        body = self._prepare(_DownloadBody(self.chunks))
+        if isinstance(body, _JsonRejection):
+            return body.get_robyn()
         return StreamingResponse(
-            iter(self.chunks),
+            body,
             headers=Headers(self.headers),
             media_type=self.headers["Content-Type"],
         )
@@ -622,7 +715,7 @@ def _run_and_verify_proxy(
 ) -> Any:
     """Verify the proxy identity before running the endpoint."""
     request.user = endpoint_func.verify_request(request)
-    if get_config("use_proxy"):
+    if get_config("_proxy_key"):
         request.authenticated_user = request.user or None
         if origin := get_config("public_url"):
             request.base_url = origin + request.base_path
