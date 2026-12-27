@@ -15,6 +15,11 @@ function gridEditor(grid, rows, options) {
     let restoring = false;
 
     function syncButtons() {
+        const dirty = changes.size > 0;
+        if (grid[0].flapiDirty !== dirty) {
+            grid[0].flapiDirty = dirty;
+            grid.trigger("flapiDrafts");
+        }
         if (save) save.disabled = cancel.disabled = saving || !changes.size;
     }
 
@@ -66,10 +71,14 @@ function gridEditor(grid, rows, options) {
         saving = true;
         errors.clear();
         show("Saving…");
-        const request = payload();
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), options.timeout);
         try {
+            const request = payload();
             const response = await fetch(endpoint, {
                 method: "POST",
+                mode: "same-origin",
+                signal: controller.signal,
                 headers: {"Content-Type": "application/json"},
                 body: JSON.stringify(request),
             });
@@ -92,6 +101,7 @@ function gridEditor(grid, rows, options) {
             if (immediate) restore();
             show("Save could not be confirmed. Reload to check the server.", true);
         } finally {
+            clearTimeout(timeout);
             saving = false;
             syncButtons();
             grid.jqxGrid("refresh");

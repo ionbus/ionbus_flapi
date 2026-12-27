@@ -42,6 +42,7 @@ from ionbus_flapi.response import (
     DownloadResponse,
     EventStreamResponse,
     RedirectResponse,
+    require_json_post,
 )
 from ionbus_flapi.page import (
     FlapiForwardPage,
@@ -120,6 +121,7 @@ __all__ = [
     "DownloadResponse",
     "EventStreamResponse",
     "RedirectResponse",
+    "require_json_post",
     # page
     "FlapiForwardPage",
     "FlapiPage",

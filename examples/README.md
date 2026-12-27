@@ -85,7 +85,8 @@ controls with `downloads=True`. Try `download_formats="csv"` and
 
 The separate `full_report()` endpoint generates 20,000 fill records only
 when requested. It uses `openpyxl`, included in the pip `example` extra
-and the development Pixi manifest. Browser downloads work without it.
+and the development Pixi manifest. Without it the server omits the report
+route and shows an installation hint. Browser downloads still work.
 For a real report, authorize the request and query only the records
 available to the caller, even for a direct request to `Grids/FullReport`.
 
@@ -99,7 +100,8 @@ server process see saved values on reload. Restart to reset the data.
 
 1. In **Changed rows**, sort by Symbol. Set AAPL to 51 and MSFT to −1.
    Click **Save**. MSFT gets a red border. Neither change was saved.
-   Click **Cancel** to restore both quantities.
+   Check the draft warning in the download bar. Click **Cancel** to
+   restore both quantities and clear the warning.
 2. Repeat those edits and save. This time correct MSFT to 31. Filter
    Symbol to AAPL and save again. Both edits are saved, including the
    hidden one. Clear the filter and reload to check.
@@ -113,6 +115,9 @@ server process see saved values on reload. Restart to reset the data.
 [edit_positions.py](Grids/edit_positions.py) builds the grid in
 `edit_positions()` and handles POST requests in `save_positions()`.
 [The registration code](Grids/endpoints.py) connects both routes.
+The handler uses `@require_json_post` to reject foreign origins and
+unexpected content types before making changes. The grid stops waiting
+after 30 seconds. Reload before retrying an unconfirmed save.
 A single edit in Changed rows sends this JSON to `Grids/save_positions`.
 
 ```json

@@ -116,16 +116,47 @@ function gridSettings({name, key, enabled, columns}) {
     function unavailable() {
         notice.textContent = "Browser storage unavailable. Changes may not persist.";
     }
+    const version = 1;
+    function validState(state) {
+        if (!state || typeof state !== "object" || Array.isArray(state)) return false;
+        if ("version" in state && state.version !== version) return false;
+        const pairs = (values, valid) => Array.isArray(values) && values.every(pair =>
+            Array.isArray(pair) && pair.length === 2 &&
+            typeof pair[0] === "string" && valid(pair[1]));
+        const positive = n => Number.isFinite(n) && n > 0;
+        const checks = {
+            column_widths: values => pairs(values, positive),
+            column_visibility: values => pairs(values, flag => typeof flag === "boolean"),
+            column_order: fields => Array.isArray(fields) &&
+                fields.every(field => typeof field === "string"),
+            page_size: n => Number.isInteger(n) && n > 0,
+            sorting: sort => sort === null || pairs([sort], dir => ["asc","desc"].includes(dir)),
+            filters: groups => Array.isArray(groups) && groups.every(group =>
+                group && typeof group.field === "string" && Array.isArray(group.rules) &&
+                group.rules.every(rule => rule && typeof rule.type === "string" &&
+                    typeof rule.condition === "string"))
+        };
+        return Object.entries(checks).every(([field, check]) =>
+            !(field in state) || check(state[field]));
+    }
+
     let saved;
     try {
         saved = localStorage.getItem(storageKey);
     } catch (_) { unavailable(); }
-    if (saved) {
+    if (saved !== null && saved !== undefined) {
         try {
-            apply(JSON.parse(saved));
+            const state = JSON.parse(saved);
+            // Accept the original unversioned preferences on first upgrade.
+            if (!validState(state)) throw Error("Invalid grid settings");
+            apply(state);
+            if (defaults.filters && jqx("getfilterinformation").length) {
+                notice.textContent = "Saved filters applied.";
+            }
         } catch (_) {
             apply(defaults);
             notice.textContent = "Saved settings could not be restored.";
+            try { localStorage.removeItem(storageKey); } catch (_) { unavailable(); }
         }
     }
 
@@ -136,7 +167,7 @@ function gridSettings({name, key, enabled, columns}) {
         if (json === last) return;
         try {
             if (json === JSON.stringify(defaults)) localStorage.removeItem(storageKey);
-            else localStorage.setItem(storageKey, json);
+            else localStorage.setItem(storageKey, JSON.stringify({version, ...state}));
             last = json;
             notice.textContent = "";
         } catch (_) { unavailable(); }

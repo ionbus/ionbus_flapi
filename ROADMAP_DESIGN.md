@@ -159,6 +159,18 @@ accounts. Use HTTPS and forward the authenticated username through the
 existing `X-Webauth-User` support. Strip client-supplied identity aliases
 and keep the backend on loopback. Confirm that two browser sessions see
 their respective identities and an unauthenticated request is refused.
+
+**Step 10 follow-up from the steps 3–6 review.** Scope both generated and
+custom settings keys to a stable, trusted user identifier. Keep anonymous
+preferences separate. Switch between Bob and George in the same browser
+profile and verify that saved filters never cross accounts. Define how to
+remove sensitive filter text on logout. A key prefix alone cannot protect
+stored data from another person using the same browser profile.
+
+Check that the application sees the external HTTPS scheme and host through
+the trusted proxy. Confirm that `require_json_post` accepts legitimate
+saves and rejects foreign origins on every backend.
+
 Keep Caddy optional. This example needs no Proxmox, Tailscale or F7 work.
 
 ## Collaborative editing
@@ -168,6 +180,12 @@ Keep Caddy optional. This example needs no Proxmox, Tailscale or F7 work.
 Build on F6a and E5. Flapi adds live notifications, conflict display and
 a standard change record. The application identifies the user, decides
 whether to accept a change and owns storage and history retention.
+
+**Step 11 follow-up from the steps 3–6 review.** Return canonical values
+after trimming or rounding, then use them in the grid, activity record and
+next edit. Lift the current restriction on streaming pages with saved edits
+only when Cancel can reconcile rows by stable ID and revision. Test live
+inserts, deletions and competing edits during a draft.
 
 ### Proposed save and notification flow
 
@@ -216,6 +234,19 @@ number. Show connection and verification status together.
   and compare sector totals, verified portfolio revision and plot points
   in WebKit on Flask, FastAPI and Robyn.
 
+**Replay timing, December 27, 2026.** In a hidden macOS WebKit view on
+FastAPI, a five-minute pause queued 597 ticks. With timer-based replay,
+649 remained after about a minute of catching up. Flapi now uses
+`MessageChannel` to yield between batches where supported. In an accelerated
+retest we filled the queue with 606 ticks in 11 seconds, then resumed with
+new ticks arriving every half second. The queue drained in 3.95 seconds.
+The tree, verified totals and plot agreed at revision 617. A separate
+automated test checks every tick through replay with timers suppressed.
+
+- [ ] Repeat the full five-minute test with the new scheduler in Safari
+  and on Windows. Record the queue size at Resume and time to Live.
+  Keep the feed running throughout and check the final tick in all views.
+
 ## Downloads
 
 **F1 · Small to medium.** Start with CSV, then add Excel. Test dates.
@@ -242,6 +273,11 @@ can offer only the current view for a report or limit large exports to CSV.
   Verify the three scopes, restricted choices and spreadsheet-safe text.
 - [x] [Generate a separate workbook](examples/Grids/downloads.py) on demand.
   Include server-only details and verify both sheets on all three backends.
+
+**Remaining compatibility checks for step 5.** Open both workbooks in
+Windows Excel and an independent desktop spreadsheet application. Test
+CSV import under a semicolon-delimited locale and verify leading zeros,
+long text identifiers and date-like strings.
 
 ## Grid settings
 
@@ -308,6 +344,11 @@ review.
 sorting on the server. Show total matches and ignore stale responses
 after rapid changes. For F1 and F4, agree on one definition of “all matching rows” so exports
 and page totals agree.
+
+**Step 9 follow-up from the steps 3–6 review.** Move very large exports
+to a server-side path with bounded memory. Reuse the authorized, filtered
+and sorted query across pages. Test beyond typical browser string limits,
+include all matching rows exactly once and respect Excel sheet limits.
 
 ## Identity and access
 

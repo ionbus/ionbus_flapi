@@ -325,6 +325,11 @@ _CLICK_HOOK_JS_TEMPLATE = r"""
 """
 
 
+_PACKAGE = Path(__file__).parents[1]
+_GRID_EDIT_JS = (_PACKAGE / "grid_edit.js").read_text(encoding="utf-8")
+_GRID_SETTINGS_JS = (_PACKAGE / "grid_settings.js").read_text(encoding="utf-8")
+
+
 _GRID_SETTINGS = (
     "column_order", "column_widths", "column_visibility",
     "sorting", "filters", "page_size",
@@ -406,6 +411,7 @@ class FrameComponent(BaseComponent):
                 kwargs.pop("download_scopes", SCOPES),
             )
         self.save_endpoint = kwargs.pop("save_endpoint", None)
+        self.save_timeout = kwargs.pop("save_timeout", 30)
         self.save_mode = kwargs.pop("save_mode", "changed_rows")
         self.update_id = kwargs.pop("update_id", None)
         self.verify_key = kwargs.pop("verify_key", None)
@@ -501,6 +507,10 @@ class FrameComponent(BaseComponent):
             raise ValueError(
                 "Saving requires editable=True and a save_endpoint URL"
             )
+        if type(self.save_timeout) not in (float, int) or not (
+            0.001 <= self.save_timeout <= 2_147_483
+        ):
+            raise ValueError("save_timeout must be a positive number of seconds")
         if self.save_mode not in ("changed_rows", "all_rows", "immediate"):
             raise ValueError("Invalid grid save_mode")
         if (
@@ -539,7 +549,10 @@ class FrameComponent(BaseComponent):
         )
 
     def _editor_js(self) -> str:
+        if self.page is not None and self.page.stream:
+            raise ValueError("Grid saves cannot be combined with live streaming")
         options = {
+            "timeout": round(self.save_timeout * 1000),
             "key": self.update_id,
             "mode": self.save_mode,
             "endpoint": self.save_endpoint,
@@ -550,12 +563,9 @@ class FrameComponent(BaseComponent):
                 and self.format_dict.get(col, {}).get("editable", True)
             ],
         }
-        script = (Path(__file__).parents[1] / "grid_edit.js").read_text(
-            encoding="utf-8"
-        )
         settings = json.dumps(options).replace("<", r"\u003c")
         return (
-            f"const edits{self.name} = ({script})("
+            f"const edits{self.name} = ({_GRID_EDIT_JS})("
             f'$("#grid{self.name}"), window.data{self.name}, {settings});'
         )
 
@@ -928,10 +938,8 @@ class FrameComponent(BaseComponent):
                 if col != self.treegrid_level_col
             ],
         }
-        path = Path(__file__).parents[1] / "grid_settings.js"
-        script = path.read_text(encoding="utf-8")
         settings = json.dumps(options).replace("<", r"\u003c")
-        return f"\n;({script})({settings});"
+        return f"\n;({_GRID_SETTINGS_JS})({settings});"
 
     def _wheel_js(self) -> str:
         """Scroll this grid on both axes with a wheel or trackpad."""

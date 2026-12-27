@@ -81,17 +81,21 @@ Automatic five-minute refreshes and daily rollover are deferred until
 ### 9. Server-side pagination
 
 Fetch one page at a time while filtering and sorting the full dataset
-on the server. [Paging behavior (F4)](ROADMAP_DESIGN.md#server-side-pagination)
+on the server. Generate large exports from the same authorized query
+without loading all rows into the browser. [Paging behavior (F4)](ROADMAP_DESIGN.md#server-side-pagination)
 
 ### 10. Local Caddy setup
 
 [Set up two local users with Caddy (E5)](ROADMAP_DESIGN.md#local-caddy-example).
 Verify that Bob and George see their own identities in separate sessions.
+Isolate saved settings by authenticated user and test account switching in
+a shared browser profile. Check same-origin saves through HTTPS.
 
 ### 11. Collaborative editing
 
 Show who changed each value and let users resolve competing edits
-without losing their drafts. [Two-browser example (F6b, E2b)](ROADMAP_DESIGN.md#collaborative-editing)
+without losing their drafts. Reconcile server-corrected values and make
+Cancel safe during live updates. [Two-browser example (F6b, E2b)](ROADMAP_DESIGN.md#collaborative-editing)
 
 ### 12. Deployment
 

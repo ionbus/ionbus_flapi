@@ -96,7 +96,7 @@ assert.equal(fields.New.width,80);
 assert.ok(!sorting);
 fields.Price.width=105;
 save();
-assert.deepEqual(Object.keys(JSON.parse(store.get(key))).sort(),[...enabled].sort());
+assert.deepEqual(Object.keys(JSON.parse(store.get(key))).sort(),[...enabled,"version"].sort());
 bar.children[0].onclick();
 assert.deepEqual(order,columns);
 assert.equal(fields.Price.width,80);
@@ -109,6 +109,18 @@ assert.ok(!store.has(key));
 store.set(key,"not JSON");
 gridSettings(options);
 assert.match(bar.children[1].textContent,/could not be restored/);
+assert.ok(!store.has(key));
+store.set(key,JSON.stringify({version:999,column_order:["Symbol","New","Price"]}));
+gridSettings(options);
+assert.ok(!store.has(key));
+assert.ok(store.has("ionbus_flapi:custom:portfolio"));
+for (const bad of [{sorting:"broken"}, {page_size:-1},
+                   {column_visibility:[["Price","no"]]}, {filters:[null]}]) {
+    store.set(key,JSON.stringify(bad));
+    gridSettings(options);
+    assert.ok(!store.has(key));
+}
+assert.deepEqual(order,columns);
 localStorage.getItem=localStorage.setItem=()=>{throw Error("blocked")};
 gridSettings(options);
 fields.New.width=201;

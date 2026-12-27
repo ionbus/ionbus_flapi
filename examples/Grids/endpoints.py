@@ -19,6 +19,7 @@ Grids/PositionsGrid
 from __future__ import annotations
 
 import re
+from importlib.util import find_spec
 from re import Match
 from string import ascii_uppercase
 
@@ -114,13 +115,14 @@ def initialize() -> None:
         downloads,
         ep_description="Export grid rows or download a full Excel report.",
     )
-    register_endpoint(
-        MODULE_NAME,
-        "FullReport",
-        full_report,
-        show_in_dir=False,
-        show_in_dropdown=False,
-    )
+    if find_spec("openpyxl"):
+        register_endpoint(
+            MODULE_NAME,
+            "FullReport",
+            full_report,
+            show_in_dir=False,
+            show_in_dropdown=False,
+        )
     register_endpoint(
         MODULE_NAME,
         "EditPositions",

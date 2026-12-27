@@ -12,6 +12,7 @@ from ionbus_flapi import (
     HtmlComponent,
     get_request_context,
     prepare_route,
+    require_json_post,
 )
 
 MODES = {
@@ -41,6 +42,7 @@ def edit_positions() -> FlapiPage:
         frame=positions,
         name="Positions",
         editable=True,
+        downloads=True,
         update_id="Symbol",
         save_endpoint=prepare_route("Grids", "save_positions"),
         save_mode=mode,
@@ -77,6 +79,7 @@ def edit_positions() -> FlapiPage:
     )
 
 
+@require_json_post
 def save_positions() -> dict:
     """Validate the complete batch before committing any quantities."""
     data = get_request_context().json

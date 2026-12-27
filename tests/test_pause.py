@@ -22,6 +22,8 @@ def run_client(checks, *, setup="", **options):
     harness = """
 const assert = require("assert").strict;
 const window = globalThis;
+// Default to the deterministic timer fallback unless a test supplies ports.
+window.MessageChannel = undefined;
 const seen = [];
 const timers = new Set();
 const setTimeout = fn => { timers.add(fn); return fn; };
@@ -558,4 +560,55 @@ setImmediate(() => {
 });
 """,
         setup=setup_grid(pd.DataFrame({"id": [1]})),
+    )
+
+
+def test_five_minutes_of_dashboard_ticks_replay_without_gaps():
+    """Simulate two ticks per second and live arrivals during catch-up."""
+    run_client(
+        """
+const tick = n => {
+    clock += 500;
+    const rows = [{id:1, value:n}];
+    send({MessageType:"batch",Messages:[
+        {MessageType:"grid",GridName:"Table",UpdateId:"id",Rows:rows,
+         Revision:n,RowCount:1,Checksum:frameChecksum(rows,["id","value"],"id")},
+        {MessageType:"tree_grid",GridName:"Tree",UpdateId:"id",
+         Rows:[{id:"leaf",value:n}]},
+        {MessageType:"line_plot",PlotName:"plot",
+         Points:[{name:"test",x:n,y:n}]}
+    ]});
+    watchdog();
+};
+toggleStream();
+for (let n=1; n<=600; n++) tick(n);
+assert.match(status(), /600 queued/);
+assert.deepEqual(seen, []);
+assert.equal(dataTable[0].value, 0);
+toggleStream();
+for (let n=601; n<=610; n++) tick(n);
+(async () => {
+    for (let i=0; i<=610; i++) {
+        await new Promise(setImmediate);
+    }
+    assert.equal(timers.size, 0);
+    assert.equal(seen.length, 3 * 610);
+    for (let i=0; i<610; i++) {
+        assert.deepEqual(seen.slice(3*i, 3*i+3), [1, i+1, i+1]);
+    }
+    assert.equal(dataTable[0].value, 610);
+    assert.match(status(), /Live · Table verified at revision 610 /);
+    assert.ok(!eventSource.closed);
+})().catch(error => { console.error(error); process.exit(1); });
+""",
+        setup=setup_grid(pd.DataFrame({"id": [1], "value": [0]}), revision=0)
+        + """
+// Simulate a hidden tab where timer callbacks never run.
+window.MessageChannel = class {
+    constructor() {
+        this.port1 = {close(){}};
+        this.port2 = {postMessage:()=>setImmediate(()=>this.port1.onmessage()),close(){}};
+    }
+};
+""",
     )

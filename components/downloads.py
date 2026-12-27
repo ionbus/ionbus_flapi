@@ -7,6 +7,10 @@ from pathlib import Path
 
 import pandas as pd
 
+_PACKAGE = Path(__file__).parents[1]
+_DOWNLOAD_JS = (_PACKAGE / "grid_download.js").read_text(encoding="utf-8")
+_XLSX_JS = (_PACKAGE / "grid_xlsx.js").read_text(encoding="utf-8")
+
 FORMATS = ("csv", "xlsx")
 SCOPES = ("current", "filtered", "all")
 
@@ -50,12 +54,6 @@ class GridDownloads:
             "formats": self.formats,
             "scopes": self.scopes,
         }
-        source = Path(__file__).parents[1]
-        script = (source / "grid_download.js").read_text(encoding="utf-8")
-        excel = (
-            (source / "grid_xlsx.js").read_text(encoding="utf-8")
-            if "xlsx" in self.formats
-            else "null"
-        )
+        excel = _XLSX_JS if "xlsx" in self.formats else "null"
         settings = json.dumps(options).replace("<", r"\u003c")
-        return f"\n;({script})({settings}, {excel});"
+        return f"\n;({_DOWNLOAD_JS})({settings}, {excel});"

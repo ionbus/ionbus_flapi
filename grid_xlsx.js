@@ -20,7 +20,9 @@ function gridWorkbook(values, dates) {
         const text = String(value);
         if (kind) {
             // Interpret naive timestamps as wall time and normalize offsets to UTC.
-            let iso = text.replace(" ", "T");
+            // Pandas emits up to nine fractional digits. Date.parse only
+            // guarantees three, and Excel exports use millisecond precision.
+            let iso = text.replace(" ", "T").replace(/(\.\d{3})\d+/, "$1");
             if (iso.includes("T") && !/(Z|[+-]\d\d:\d\d)$/.test(iso)) iso += "Z";
             const serial = Date.parse(iso) / 86400000 + 25569;
             if (serial >= 2 && serial < 2958466) {

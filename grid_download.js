@@ -50,7 +50,9 @@ function gridDownloads(options, workbook) {
         button.disabled = !columns.length;
         status.textContent = columns.length ?
             rows.length.toLocaleString() + (rows.length === 1 ? " row" : " rows") +
-            (hidden ? " · Includes hidden columns" : "") : "No exportable columns";
+            (hidden ? " · Includes hidden columns" : "") +
+            (grid[0].flapiDirty ? " · Unsaved edits may be included" : "") :
+            "No exportable columns";
     }
 
     function csvCell(value) {
@@ -87,9 +89,11 @@ function gridDownloads(options, workbook) {
             setTimeout(() => URL.revokeObjectURL(link.href), 30000);
             refresh();
         } catch (error) {
-            status.textContent = "Download failed. " + error.message;
+            status.textContent = error instanceof RangeError
+                ? "Export too large for this browser. Filter the rows and try again."
+                : "Download failed. " + error.message;
         }
     };
-    grid.on("filter sort columnreordered columnhidden columnshown flapiVisibility bindingcomplete", refresh);
+    grid.on("filter sort columnreordered columnhidden columnshown flapiVisibility flapiDrafts bindingcomplete", refresh);
     refresh();
 }

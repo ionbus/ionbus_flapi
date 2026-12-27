@@ -59,6 +59,10 @@ function watchStream(source, apply, options) {
     let stopped = false;
     let busy = false;
     let timer;
+    // In background tabs WebKit can delay every timer by a second.
+    // Yield between replay slices without waiting for a timer or a paint.
+    const channel = window.MessageChannel ? new MessageChannel() : null;
+    if (channel) channel.port1.onmessage = () => drain();
     let edited = false;
 
     function show() {
@@ -102,6 +106,10 @@ function watchStream(source, apply, options) {
         stopped = true;
         clearInterval(watchdog);
         clearTimeout(timer);
+        if (channel) {
+            channel.port1.close();
+            channel.port2.close();
+        }
         source.close();
         pending.length = head = 0;
         if (pause) pause.disabled = true;
@@ -289,7 +297,8 @@ function watchStream(source, apply, options) {
             head = 0;
         }
         if (!stopped && !paused && head < pending.length) {
-            timer = setTimeout(drain, 0);
+            if (channel) channel.port2.postMessage(null);
+            else timer = setTimeout(drain, 0);
         }
         show();
     }

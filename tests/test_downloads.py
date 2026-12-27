@@ -11,6 +11,7 @@ import pandas as pd
 import pytest
 
 from ionbus_flapi import DownloadResponse, FrameComponent
+from ionbus_flapi.examples.Grids import endpoints
 from ionbus_flapi.examples.Grids.downloads import full_report
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,7 +56,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const rows = Array.from({length:10000}, (_,i) => ({
     id:i, text:' =1+1,"test"\nä', day:"2026-02-03",
-    timestamp:"2026-02-03 04:05:06", hidden:-42, missing:null
+    timestamp:"2026-02-03 06:05:06.123456789+02:00", hidden:-42, missing:null
 }));
 const sorted = rows.slice(0,150).reverse();
 const columns = ["text","id","day","timestamp","missing","hidden"];
@@ -84,6 +85,12 @@ const options = {name:"Grid",columns:[...columns].reverse(),
 gridDownloads(options,gridWorkbook);
 const [scope,format,button,status] = bar;
 assert.equal(scope.value,"current");
+assert.equal(status.textContent,"150 rows");
+grid[0].flapiDirty = true;
+scope.onchange();
+assert.match(status.textContent,/Unsaved edits/);
+grid[0].flapiDirty = false;
+scope.onchange();
 assert.equal(status.textContent,"150 rows");
 for(const key of options.scopes) {
     scope.value=key;
@@ -134,7 +141,7 @@ for (const [name,blob] of Object.entries(files)) {
         assert data[0][0] == rows[0][0][1:]
         assert data[0][2:5] == (
             dt.datetime(2026, 2, 3),
-            dt.datetime(2026, 2, 3, 4, 5, 6),
+            dt.datetime(2026, 2, 3, 4, 5, 6, 123000),
             None,
         )
         book.close()
@@ -167,4 +174,32 @@ def test_download_response():
         == response.get_fastapi().body
         == b"\x00\xff"
     )
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
     assert "caf%C3%A9.xlsx" in response.headers["Content-Disposition"]
+
+
+def test_robyn_download_response():
+    pytest.importorskip("robyn")
+    content = b"PK\x00\xff"
+    response = DownloadResponse(content, "test.xlsx").get_robyn()
+    assert response.status_code == 200
+    assert response.description == content
+    assert response.headers.get("Content-Disposition").endswith("test.xlsx")
+    assert response.headers.get("X-Content-Type-Options") == "nosniff"
+
+
+@pytest.mark.parametrize("available", [False, True])
+def test_full_report_registration(monkeypatch, available):
+    monkeypatch.chdir(ROOT / "examples")
+    monkeypatch.setattr(endpoints, "find_spec", lambda name: available)
+    monkeypatch.setattr(endpoints.InMemoryCache, "put_many", lambda *args: None)
+    registered = set()
+
+    def register(group, name, *args, **kwargs):
+        registered.add(name)
+
+    monkeypatch.setattr(endpoints, "register_endpoint", register)
+    monkeypatch.setattr(endpoints, "register_api_endpoint", register)
+    endpoints.initialize()
+    assert "Downloads" in registered
+    assert ("FullReport" in registered) is available

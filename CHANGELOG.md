@@ -36,6 +36,17 @@
 
 ### Fixed
 
+- Replay uses browser message events where available so throttled timers
+  in background tabs do not hold up queued dashboard updates.
+
+- The positions example guards JSON saves with `@require_json_post`.
+  Grid saves time out after 30 seconds by default. Saved editors reject
+  streaming pages and downloads flag unsaved changes.
+- Saved settings include a version, clear invalid data and indicate
+  restored filters. Flapi caches the bundled grid scripts.
+- Attachments set `nosniff`. The full report route requires openpyxl.
+  Browser Excel exports normalize fractional seconds to milliseconds.
+
 - Custom stream clients work without HTML controls. Older verification
   checkpoints already covered by the snapshot are ignored.
 - A brief disconnect can recover within `reconnect_grace` when stream ID

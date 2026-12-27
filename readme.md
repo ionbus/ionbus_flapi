@@ -422,8 +422,10 @@ uses the URL path and grid name, for example
 do not change it. An optional `settings_key` replaces both parts, so use
 a unique value unless grids should share preferences on the same origin.
 An explicit grid name is still required. Browser profiles are independent.
-People sharing a profile can see each other's saved filters. If storage
-is blocked the grid still works and shows a warning.
+People sharing a profile can see each other's saved filters. Restoring filters
+shows a notice above the grid. If storage is blocked the grid still works
+and shows a warning. Invalid or incompatible saved settings are cleared.
+Unversioned preferences remain readable.
 
 Try [Saved grid settings](examples/README.md#saved-grid-settings).
 
@@ -459,7 +461,16 @@ both. A single choice omits its selector. The toolbar shows the row count
 and warns when hidden columns are included. Exports use cell values, not
 display formatting. CSV guards formula-like text with an apostrophe.
 Excel writes strings as text and supports typed Python dates and timestamps.
-Timezone-aware timestamps use UTC.
+Timezone-aware timestamps use UTC. Timestamps without an offset keep
+their wall time. Excel export truncates fractional seconds to milliseconds.
+
+For identifiers like `00123`, long account numbers or text such as `1-2`,
+send strings from Python and choose **Excel**. Spreadsheet programs may
+convert even quoted CSV fields to numbers or dates. Flapi writes
+comma-separated CSV. If a spreadsheet expects semicolons, import the file
+with comma as the delimiter and set identifier columns to text. If you
+also enable saved editing, grid exports can include unsaved changes. The
+download bar warns when there are drafts.
 
 #### Server-generated reports
 
@@ -491,8 +502,16 @@ two-sheet report alongside the three browser scopes.
 
 `editable=True` alone keeps edits in the browser. To save to a Python
 handler, register a POST route and give the grid a stable row key.
+Use `@require_json_post` on the handler to guard same-origin browser writes.
 
 ```python
+from ionbus_flapi import get_request_context, require_json_post
+
+@require_json_post
+def save_positions():
+    # Implement authorization, validation and storage in your application.
+    return save_authorized_positions(get_request_context().json)
+
 register_api_endpoint("Grids", "save_positions", save_positions, methods=["POST"])
 grid = FrameComponent(
     frame=positions,
@@ -500,12 +519,26 @@ grid = FrameComponent(
     update_id="Symbol",
     save_endpoint=prepare_route("Grids", "save_positions"),
     save_mode="changed_rows",
+    save_timeout=30,
 )
 ```
 
 The key is read-only and must contain unique strings or JavaScript-safe
 integers. Use `format_dict={"Price": {"editable": False}}` to lock other
-columns. Saving supports flat grids only.
+columns. Saved editing supports flat grids on pages without a live stream.
+A stream could change rows underneath the saved snapshot used by Cancel.
+
+The decorator checks for POST and `application/json`. It requires a
+matching `Origin` or `Sec-Fetch-Site: same-origin` and rejects conflicting
+headers. When using a proxy, preserve the public scheme and host using
+trusted server configuration. The helper performs no authentication or
+authorization. Other endpoints keep their existing request handling.
+
+`save_timeout` is in seconds and defaults to 30. If the timeout expires,
+the grid unlocks. Batch modes keep drafts and immediate mode restores
+the previous value. The server may have committed the edit before the
+timeout, so reload to confirm before retrying. A successful response
+currently assumes the server stored the exact submitted values.
 
 | Save mode | When sent | Contents of `rows` |
 |---|---|---|
@@ -871,7 +904,9 @@ waits for each plot update before moving on. Passing a list directly to
 
 Grouping controls playback. It provides no rollback if a later component
 fails. Use a verified grid or a strict disconnect policy to freeze on
-errors. See the [portfolio walkthrough](examples/README.md#live-portfolio-dashboard).
+errors. Under Continue on an unverified page, a thrown error skips
+the remaining messages in that batch. Earlier changes stay visible and
+components may disagree until refreshed. See the [portfolio walkthrough](examples/README.md#live-portfolio-dashboard).
 
 ### Live feed reliability
 

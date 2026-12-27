@@ -187,7 +187,9 @@ See [the two-sheet example](examples/Grids/downloads.py).
 For server-side edits in flat grids use `editable=True`, a unique
 read-only `update_id="Symbol"` and `save_endpoint=prepare_route(...)`.
 Choose `save_mode="changed_rows"` (default), `"all_rows"` or `"immediate"`.
-Register a POST API handler. Authorize and validate every entry in
+Register a same-origin POST API handler with `@require_json_post`.
+Use `save_timeout` in seconds (default 30). Keep saved editors off streaming
+pages. Authorize and validate every entry in
 `changes` and save atomically. See [the example](examples/Grids/edit_positions.py)
 and [payloads](examples/README.md#edit-and-save-positions).
 
