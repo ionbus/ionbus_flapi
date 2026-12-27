@@ -44,6 +44,7 @@ from ionbus_flapi import (
 )
 from ionbus_utils.logging_utils import logger
 
+from .dashboard import Dashboard
 from .verified_pnl import VerifiedPnL
 
 MODULE_NAME = "LiveData"
@@ -90,7 +91,7 @@ def _cleanup() -> None:
     logger.info("LiveData: Cleanup complete.")
 
 
-def _data_generation_thread(pnl: VerifiedPnL) -> None:
+def _data_generation_thread(pnl: VerifiedPnL, dashboard: Dashboard) -> None:
     """Background thread that generates live price updates."""
     bar: list[float] = []
     while not is_shutting_down():
@@ -136,6 +137,8 @@ def _data_generation_thread(pnl: VerifiedPnL) -> None:
         # Each page subscribes to one channel.
         _esm.broadcast_event("prices", [grid_msg, ts_msg])
 
+        if "dashboard" in channels:
+            dashboard.publish(_stock_prices)
         if "verified_pnl" in channels:
             pnl.publish(_stock_prices["AAPL"])
         if "plots" in channels:
@@ -177,8 +180,9 @@ def initialize() -> None:
     _esm.register(flapi_app)
 
     pnl = VerifiedPnL(_esm)
+    dashboard = Dashboard(_esm, _stock_prices)
     _data_thread = threading.Thread(
-        target=_data_generation_thread, args=(pnl,), daemon=True
+        target=_data_generation_thread, args=(pnl, dashboard), daemon=True
     )
     _data_thread.start()
     logger.info("LiveData: Started price data thread")
@@ -203,6 +207,12 @@ def initialize() -> None:
         ep_description="Update holdings and account totals in a live tree.",
     )
 
+    register_endpoint(
+        MODULE_NAME,
+        "dashboard",
+        dashboard.page,
+        ep_description="Pause and replay a positions tree, totals and P&L chart.",
+    )
     register_endpoint(
         MODULE_NAME,
         "verified_pnl",

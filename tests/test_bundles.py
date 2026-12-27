@@ -108,6 +108,7 @@ def test_build_includes_examples():
     included = selected(ROOT, settings)
     expected = {
         "stream_client.js",
+        "grid_edit.js",
         "examples/app.py",
         "examples/README.md",
         "examples/local.yaml",

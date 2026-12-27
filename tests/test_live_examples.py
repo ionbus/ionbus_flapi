@@ -1,7 +1,11 @@
 """Check how the live examples turn simulated ticks into SSE messages."""
 
 import datetime as dt
+from unittest.mock import Mock
 
+import pandas as pd
+
+from ionbus_flapi import frame_checksum
 from ionbus_flapi.event_stream import EventStreamManager, EventStreamTypes
 from ionbus_flapi.examples.LiveData import endpoints as live
 
@@ -70,3 +74,42 @@ def test_live_plot_tutorial_with_two_ticks(monkeypatch):
         point = candle["Points"][0]
         assert line["Points"][0]["y"] == point["close"]
         assert tuple(point[k] for k in fields) == expected
+
+
+def test_dashboard_uses_one_snapshot_per_tick():
+    manager = Mock()
+    prices = dict.fromkeys(live._stock_prices, 10.0)
+    dashboard = live.Dashboard(manager, prices)
+    prices.update(AAPL=10.014, TSLA=9.97)
+    dashboard.publish(prices)
+    prices["MSFT"] = 11.0
+    dashboard.publish(prices)
+
+    assert manager.broadcast_event.call_count == 2
+    for tick, call in enumerate(manager.broadcast_event.call_args_list, 1):
+        channel, batch = call.args
+        assert channel == "dashboard"
+        assert batch["MessageType"] == "batch"
+        grid, tree, plot = batch["Messages"]
+        (total,) = grid["Rows"]
+        assert total["Tick"] == grid["Revision"] == tick
+        assert total["PnL"] == (-0.20 if tick == 1 else 24.80)
+        assert total["Value"] == 1350 + total["PnL"]
+        checksum = frame_checksum(pd.DataFrame([total]), key="Position")
+        assert grid["Checksum"] == checksum["Checksum"]
+        assert plot["Points"] == [
+            {"name": "PnL", "x": tick, "y": total["PnL"]}
+        ]
+        rows = {row["id"]: row for row in tree["Rows"]}
+        assert {row["Tick"] for row in rows.values()} == {tick}
+        for field in ("Value", "PnL"):
+            for sector, symbols in {
+                "Technology": ("AAPL", "MSFT"),
+                "Consumer": ("TSLA", "AMZN"),
+            }.items():
+                assert rows[sector][field] == round(
+                    sum(rows[name][field] for name in symbols), 2
+                )
+            assert total[field] == round(
+                rows["Technology"][field] + rows["Consumer"][field], 2
+            )

@@ -369,6 +369,44 @@ frame.format_dict = {
 frame.sum_columns = ["price", "quantity"]
 ```
 
+#### Saving grid edits
+
+`editable=True` alone keeps edits in the browser. To save to a Python
+handler, register a POST route and give the grid a stable row key.
+
+```python
+register_api_endpoint("Grids", "save_positions", save_positions, methods=["POST"])
+grid = FrameComponent(
+    frame=positions,
+    editable=True,
+    update_id="Symbol",
+    save_endpoint=prepare_route("Grids", "save_positions"),
+    save_mode="changed_rows",
+)
+```
+
+The key is read-only and must contain unique strings or JavaScript-safe
+integers. Use `format_dict={"Price": {"editable": False}}` to lock other
+columns. Saving supports flat grids only.
+
+| Save mode | When sent | Contents of `rows` |
+|---|---|---|
+| `changed_rows` (default) | Save | Edited rows, even when filtered out |
+| `all_rows` | Save | All rows in the original order |
+| `immediate` | Each completed cell edit | Omitted |
+
+Every request includes `mode`, `key` and `changes` with `id`, `field`,
+`old` and `new` for each edited cell. The application must authorize
+changes, validate them and save the batch atomically. Return
+`{"ok": true}` only after saving all changes. On rejection return
+`{"ok": false, "message": "…"}` or include `errors` with `id`, `field`
+and `message` per cell. Batch modes keep drafts for correction or Cancel.
+Immediate mode restores the saved value. If a response is lost, reload
+to check what the server actually saved.
+
+See [Edit and save positions](examples/README.md#edit-and-save-positions)
+for the handler, sample payloads and walkthrough.
+
 #### Two-axis scrolling and frozen panes
 
 Set `two_axis_scroll=True` on a regular `FrameComponent` to scroll horizontally,
@@ -695,6 +733,27 @@ browser paints. Charts still honor `MaxPoints` and `MaxWidth`.
 Each tab buffers up to `max_pending` events, including new messages
 arriving during catch-up. If the next message would overflow the queue,
 the display freezes and asks for a reload. Closing the tab loses the queue.
+
+### Synchronized dashboard updates
+
+To pause between complete ticks, group related messages in one SSE event.
+
+```python
+manager.broadcast_event("dashboard", {
+    "MessageType": "batch",
+    "Messages": [totals_update, tree_update, plot_update],
+})
+```
+
+Use a nonempty list of ordinary update messages. Enable their individual
+types on the manager. A batch consumes one sequence number and one
+queue slot. The browser finishes an in-progress batch before pausing and
+waits for each plot update before moving on. Passing a list directly to
+`broadcast_event` still sends separate events.
+
+Grouping controls playback. It provides no rollback if a later component
+fails. Use a verified grid or a strict disconnect policy to freeze on
+errors. See the [portfolio walkthrough](examples/README.md#live-portfolio-dashboard).
 
 ### Live feed reliability
 

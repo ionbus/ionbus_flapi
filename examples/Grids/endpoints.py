@@ -32,12 +32,15 @@ from ionbus_flapi import (
     HtmlComponent,
     MarkdownComponent,
     get_request_context,
+    register_api_endpoint,
     register_endpoint,
 )
 from ionbus_utils.cache_utils import InMemoryCache
 from ionbus_utils.logging_utils import logger
 from ionbus_utils.pandas_utils import rolled_up_frame
 from ionbus_utils.regex_utils import COMMA_SEMI_RE
+
+from .edit_positions import edit_positions, save_positions
 
 MODULE_NAME = "Grids"
 HTML_DESCRIPTION = """<li> Grid endpoints demonstrating FrameComponent.
@@ -97,6 +100,20 @@ def initialize() -> None:
     )
     data["positions"] = positions
     InMemoryCache.put_many(data, MODULE_NAME)
+
+    register_endpoint(
+        MODULE_NAME,
+        "EditPositions",
+        edit_positions,
+        ep_description="Edit quantities with Save and Cancel or immediate saves.",
+    )
+    register_api_endpoint(
+        MODULE_NAME,
+        "save_positions",
+        save_positions,
+        methods=["POST"],
+        register_api_docs=False,
+    )
 
     register_endpoint(
         MODULE_NAME,

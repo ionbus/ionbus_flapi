@@ -127,11 +127,11 @@ Flapi supplies the editing controls, request and response formats, and
 validation feedback. The application authorizes, validates and saves edits.
 Ship this milestone independently of multi-user identity and live updates.
 
-[FrameComponent](components/dataframe.py) already supports editing cells in
-flat grids. The save protocol below is proposed. Prioritize changed rows and
-immediate saves. Also support submitting the full frame.
+[FrameComponent](components/dataframe.py) supports these modes for flat
+grids. The [positions walkthrough](examples/README.md#edit-and-save-positions)
+uses atomic saves. A rejected batch keeps every draft for correction.
 
-| Proposed mode | Trigger | What the application receives |
+| Mode | Trigger | What the application receives |
 |---|---|---|
 | `changed_rows` | Save | Modified rows keyed by stable ID, with the changed fields identified |
 | `immediate` | Finish editing a cell | One row ID, field and proposed change |
@@ -143,11 +143,11 @@ For both editing milestones, include launch instructions, the Python
 handler, sample requests and responses, and reproducible steps using the
 same positions dataset.
 
-- [ ] **Save and Cancel.** Sort and filter the grid, edit two quantities
+- [x] **Save and Cancel.** Sort and filter the grid, edit two quantities
   and submit only changed rows. Reject a negative quantity, highlight the
   error and preserve both drafts for correction. Demonstrate Cancel and
   show how switching to full-frame submission changes the payload.
-- [ ] **Immediate editing.** Commit a cell when editing finishes. Reject
+- [x] **Immediate editing.** Commit a cell when editing finishes. Reject
   an invalid edit, restore the last saved value and explain the rejection.
 
 ## Local Caddy example
@@ -211,6 +211,10 @@ whether to accept a change and owns storage and history retention.
 **E3 · Medium.** Combine a positions tree, P&L totals and a rolling chart.
 Pause once, resume and confirm the components agree at the same update
 number. Show connection and verification status together.
+
+- [x] [Replay grouped ticks](examples/README.md#live-portfolio-dashboard)
+  and compare sector totals, verified portfolio revision and plot points
+  in WebKit on Flask, FastAPI and Robyn.
 
 ## Downloads
 
@@ -350,7 +354,5 @@ Keep infrastructure provisioning outside Flapi.
 
 ## Open implementation questions
 
-1. Should a batch save reject every edit if one fails, or allow partial
-   success? How should E2a explain the result to the user?
-2. What pause limit is appropriate for typical grids and high-rate plots?
+1. What pause limit is appropriate for typical grids and high-rate plots?
    Measure browser memory use before choosing the default.

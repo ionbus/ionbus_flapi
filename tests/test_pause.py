@@ -500,3 +500,62 @@ assert.match(status(), /Data out of sync/);
 """,
         setup=setup,
     )
+
+
+def test_pause_finishes_current_batch_and_replays_new_ticks_in_order():
+    run_client("""
+let finish;
+Plotly.extendTraces = (el, data) => new Promise(resolve => {
+    finish = () => { seen.push(data.y[0][0]); resolve(); };
+});
+const tick = n => send({MessageType:"batch", Messages:[
+    {MessageType:"tree_grid", GridName:"Tree", UpdateId:"id",
+     Rows:[{id:"A", price:n}]},
+    {MessageType:"line_plot", PlotName:"plot",
+     Points:[{name:"test", x:n, y:n+10}]},
+    {MessageType:"div", DivId:"value", Html:n+20}
+]});
+const settle = () => new Promise(resolve => setImmediate(() => {
+    flush();
+    resolve();
+}));
+(async () => {
+    tick(1);
+    toggleStream();
+    tick(2);
+    assert.match(status(), /Paused · 1 queued/);
+    assert.deepEqual(seen, [1]);
+    finish();
+    await settle();
+    assert.deepEqual(seen, [1,11,21]);
+    toggleStream();
+    tick(3);
+    assert.deepEqual(seen, [1,11,21,2]);
+    finish();
+    await settle();
+    assert.deepEqual(seen, [1,11,21,2,12,22,3]);
+    finish();
+    await settle();
+    assert.deepEqual(seen, [1,11,21,2,12,22,3,13,23]);
+    assert.equal(status(), "Live");
+})().catch(error => { console.error(error); process.exit(1); });
+""")
+
+
+def test_batch_failure_freezes_verified_view_before_following_messages():
+    run_client(
+        """
+send({MessageType:"batch", Messages:[
+    {...flapiSnapshots[0], MessageType:"verify", Checksum:"wrong"},
+    {MessageType:"div", DivId:"value", Html:42}
+]});
+number(43);
+setImmediate(() => {
+    flush();
+    assert.deepEqual(seen, []);
+    assert.match(status(), /Data out of sync/);
+    assert.ok(eventSource.closed);
+});
+""",
+        setup=setup_grid(pd.DataFrame({"id": [1]})),
+    )

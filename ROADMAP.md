@@ -9,17 +9,19 @@
 | ☑ | C | [One form controlling two grids and a chart](examples/README.md#one-form-two-grids-and-a-chart) |
 | ☑ | 1 | [Live feed status and missed update detection](#1-live-feed-reliability) |
 | ☑ | 2 | [Optional checksums for live tables](#2-table-verification) |
-| ☐ | 3 | [Single-user grid editing](#3-single-user-editing) |
-| ☐ | 4 | [Collaborative grid editing](#4-collaborative-editing) |
-| ☐ | 5 | [Synchronized dashboard pause and replay](#5-live-dashboards) |
-| ☐ | 6 | [CSV and Excel downloads](#6-downloads) |
-| ☐ | 7 | [Saved grid settings](#7-grid-settings) |
-| ☐ | 8 | [Insert, move and delete rows in live trees](#8-dynamic-trees) |
-| ☐ | 9 | [Background jobs with progress tracking](#9-background-jobs) |
-| ☐ | 10 | [Server-side pagination](#10-server-side-pagination) |
-| ☐ | 11 | [Caddy and Nginx deployment support](#11-deployment) |
+| ☑ | 3 | [Single-user grid editing](#3-single-user-editing) |
+| ☑ | 4 | [Synchronized dashboard pause and replay](#4-live-dashboards) |
+| ☐ | 5 | [CSV and Excel downloads](#5-downloads) |
+| ☐ | 6 | [Saved grid settings](#6-grid-settings) |
+| ☐ | 7 | [Insert, move and delete rows in live trees](#7-dynamic-trees) |
+| ☐ | 8 | [Background jobs with progress tracking](#8-background-jobs) |
+| ☐ | 9 | [Server-side pagination](#9-server-side-pagination) |
+| ☐ | 10 | [Local Caddy setup for two users](#10-local-caddy-setup) |
+| ☐ | 11 | [Collaborative grid editing](#11-collaborative-editing) |
+| ☐ | 12 | [Caddy and Nginx deployment support](#12-deployment) |
 
-A–C use existing features. Steps 1–11 add new capabilities.
+Steps 1–9 can run without a reverse proxy. Steps 10–12 cover authenticated
+users, collaborative editing and deployment.
 Change ☐ to ☑ when the work is verified.
 
 ## Details
@@ -39,54 +41,59 @@ freeze the page and reload a verified snapshot. [Verification design (V1, E4)](R
 
 ### 3. Single-user editing
 
-Save changed rows, submit the entire grid or save each edit immediately.
+[Edit positions](examples/README.md#edit-and-save-positions) to save changed rows, submit the entire grid or save each edit immediately.
 Include Cancel and validation feedback. This should work without a proxy.
 [Save modes (F6a, E2a)](ROADMAP_DESIGN.md#single-user-editing)
 
-### 4. Collaborative editing
+### 4. Live dashboards
 
-First, [set up two local users with Caddy (E5)](ROADMAP_DESIGN.md#local-caddy-example).
-Then show who changed each value and let users resolve competing edits
-without losing their drafts. [Two-browser example (F6b, E2b)](ROADMAP_DESIGN.md#collaborative-editing)
-
-### 5. Live dashboards
-
-Extend the existing pause and replay controls across a positions tree,
-P&L totals and a chart. Verify that all three agree after catching up.
+[Pause the live portfolio](examples/README.md#live-portfolio-dashboard)
+and replay a positions tree, verified totals and a rolling P&L chart together.
 [Dashboard example (E3)](ROADMAP_DESIGN.md#live-dashboard)
 
-### 6. Downloads
+### 5. Downloads
 
 Let users choose CSV or Excel and select the current view, filtered data
 or all available data. Allow developers to limit those choices per grid.
 [Export options (F1)](ROADMAP_DESIGN.md#downloads)
 
-### 7. Grid settings
+### 6. Grid settings
 
 Remember filters, sorting, column order and widths between visits.
-Include a reset option. [Preferences (F2)](ROADMAP_DESIGN.md#grid-settings)
+Start with browser-local preferences and include a reset option. [Preferences (F2)](ROADMAP_DESIGN.md#grid-settings)
 
-### 8. Dynamic trees
+### 7. Dynamic trees
 
 Support structural changes alongside existing cell updates. Recalculate
 parent totals and preserve selection and expansion for surviving rows.
 [Tree behavior (F5)](ROADMAP_DESIGN.md#dynamic-trees)
 
-### 9. Background jobs
+### 8. Background jobs
 
 Start with a slow startup load and reuse its local cache on restart.
 Then let users submit a report and follow the same job ID across pages
-and reloads. [Background examples (E6, F3, E7)](ROADMAP_DESIGN.md#background-work)
+and reloads. Use isolated anonymous sessions to check job ownership.
+[Background examples (E6, F3, E7)](ROADMAP_DESIGN.md#background-work)
 
 Automatic five-minute refreshes and daily rollover are deferred until
 `ionbus_utils` provides timer callbacks.
 
-### 10. Server-side pagination
+### 9. Server-side pagination
 
 Fetch one page at a time while filtering and sorting the full dataset
 on the server. [Paging behavior (F4)](ROADMAP_DESIGN.md#server-side-pagination)
 
-### 11. Deployment
+### 10. Local Caddy setup
+
+[Set up two local users with Caddy (E5)](ROADMAP_DESIGN.md#local-caddy-example).
+Verify that Bob and George see their own identities in separate sessions.
+
+### 11. Collaborative editing
+
+Show who changed each value and let users resolve competing edits
+without losing their drafts. [Two-browser example (F6b, E2b)](ROADMAP_DESIGN.md#collaborative-editing)
+
+### 12. Deployment
 
 Validate [identity forwarding](ROADMAP_DESIGN.md#identity-and-access) and
 live streaming through Caddy and Nginx in the home lab. Package working

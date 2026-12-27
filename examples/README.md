@@ -25,16 +25,68 @@ after starting the server. The paths below are relative to its URL prefix.
 | Embed a Dash application | `Dash/flaskDash` | [flask_dash](Dash/endpoints.py) |
 | Filter option choices by ticker | `Forms/OptionSuggestions` | [option_form and suggest_options](Forms/endpoints.py) |
 | Submit a form without reloading | `Forms/Simple_JS_Form` | [simple_js_form](Forms/endpoints.py) |
+| [Edit and save positions](#edit-and-save-positions) | `Grids/EditPositions` | [edit_positions.py](Grids/edit_positions.py) |
 | Pin a row label and column headers | `Grids/FreezePanes` | [freeze_panes_endpoint](Grids/endpoints.py) |
 | Highlight cells based on values | `Grids/ColorGrid` | [color_grid_endpoint](Grids/endpoints.py) |
 | Group positions by account or symbol | `Grids/PositionsGrid` | [positions_endpoint](Grids/endpoints.py) |
 | Open details from a grid click | `Layout/ClickHooks` | [clickhooks_endpoint](Layout/endpoints.py) |
 | Compare Plotly and Matplotlib | `Plots/Plots` | [plots_endpoint](Plots/endpoints.py) |
+| [Pause and replay three views](#live-portfolio-dashboard) | `LiveData/dashboard` | [Dashboard](LiveData/dashboard.py) |
 | Verify the entire P&L table | `LiveData/verified_pnl` | [VerifiedPnL](LiveData/verified_pnl.py) |
 | Stream prices into a flat table | `LiveData/live_prices` | [live_prices_endpoint](LiveData/endpoints.py) |
 | Replay a level 2 order book | `LiveData/l2_book` | [l2_book_endpoint](LiveData/endpoints.py) |
 | Append prices and candles | `LiveData/live_plots` | [live_plots_endpoint and _plot_updates](LiveData/endpoints.py) |
 | Update a tree in place | `LiveData/live_tree` | [live_tree_endpoint and _tree_update](LiveData/endpoints.py) |
+
+## Edit and save positions
+
+Start the example server as described above and open
+[Edit positions](http://127.0.0.1:5080/Example_Flapi/Grids/EditPositions).
+Double-click a quantity to edit it and press Enter to finish. All three
+modes share five positions in memory. Other browsers using the same
+server process see saved values on reload. Restart to reset the data.
+
+1. In **Changed rows**, sort by Symbol. Set AAPL to 51 and MSFT to −1.
+   Click **Save**. MSFT gets a red border. Neither change was saved.
+   Click **Cancel** to restore both quantities.
+2. Repeat those edits and save. This time correct MSFT to 31. Filter
+   Symbol to AAPL and save again. Both edits are saved, including the
+   hidden one. Clear the filter and reload to check.
+3. Select **All rows**. Filter to AAPL and change its quantity to 52.
+   Save sends all five positions, with just one entry in `changes`.
+4. Select **Immediate**. Change AAPL to 53, then try −1. The rejected
+   edit rolls back to 53 and a message explains the allowed range.
+
+### What the server receives
+
+[edit_positions.py](Grids/edit_positions.py) builds the grid in
+`edit_positions()` and handles POST requests in `save_positions()`.
+[The registration code](Grids/endpoints.py) connects both routes.
+A single edit in Changed rows sends this JSON to `Grids/save_positions`.
+
+```json
+{
+  "mode": "changed_rows",
+  "key": "Symbol",
+  "changes": [{"id": "AAPL", "field": "Quantity", "old": 40, "new": 51}],
+  "rows": [{"Symbol": "AAPL", "Quantity": 51}]
+}
+```
+
+For `all_rows`, the `rows` array includes every position. For `immediate`,
+the browser omits `rows` and sends one change. The handler reads
+`get_request_context().json`, checks the symbol, field, previous value
+and quantity range, then applies the entire batch under one lock.
+It ignores untouched values in `rows`. A successful batch returns
+`{"ok": true, "message": "Saved 1 edit from 1 submitted row."}`.
+For an invalid quantity the response identifies the cell.
+
+```json
+{
+  "ok": false,
+  "errors": [{"id": "AAPL", "field": "Quantity", "message": "AAPL — Enter a whole number from 0 to 1,000,000."}]
+}
+```
 
 ## One form, two grids and a chart
 
@@ -75,6 +127,46 @@ Change the start date to January 7 in both Python and the form. The grid
 should have two positions and the only bar should show −$20. To adapt the
 example, replace `POSITIONS` with your own rows using the same columns and
 ISO dates. The form choices come from the data.
+
+## Live portfolio dashboard
+
+Open the [live portfolio](http://127.0.0.1:5080/Example_Flapi/LiveData/dashboard)
+after starting the example server. A simulated price feed updates the
+portfolio every half second.
+
+1. Expand Technology. Compare the sector P&L with AAPL plus MSFT.
+   The two sector totals add up to the portfolio row.
+2. Click **Pause** for ten seconds. The queue should grow by about 20 ticks
+   while both Tick columns and the chart stay still.
+3. Click **Resume**. Once the queue drains, pause again. Check that the
+   verified revision, portfolio tick and sector ticks agree. Hover over the
+   last point. Its tick and P&L should match the portfolio row.
+4. Look across the pause interval. Each consecutive tick has a point,
+   including ticks received while replay was running. The chart retains
+   the most recent 120 points. Reloading starts a new chart.
+
+### How one tick reaches three views
+
+[The price thread](LiveData/endpoints.py) calls
+[`Dashboard.publish`](LiveData/dashboard.py) for subscribers. The
+`snapshot` function rounds prices to cents before multiplying by shares.
+It computes each sector and the portfolio from the same quotes. The tick
+number becomes the summary revision, the tree's Tick column and the
+chart's x coordinate.
+
+```python
+self.manager.broadcast_event(
+    "dashboard",
+    {"MessageType": "batch", "Messages": [totals, tree, plot]},
+)
+```
+
+One batch takes one queue slot. Pause takes effect between batches. The
+client waits for Plotly to finish before starting the next tick. The
+checksum checks the portfolio row on every tick. It cannot detect a
+display error in the tree or plot, which is why the walkthrough compares
+all three views. The page takes its initial snapshot and subscribes under
+the same lock used to publish, so no tick slips between those steps.
 
 ## Live plots
 

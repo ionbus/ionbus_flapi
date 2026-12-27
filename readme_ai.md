@@ -169,6 +169,13 @@ to keep scrolling inside the grid. Add `"pinned": True` to the row name
 column in `format_dict` to freeze it. Shift-scroll moves horizontally.
 The option defaults to false and is unsupported on tree grids.
 
+For server-side edits in flat grids use `editable=True`, a unique
+read-only `update_id="Symbol"` and `save_endpoint=prepare_route(...)`.
+Choose `save_mode="changed_rows"` (default), `"all_rows"` or `"immediate"`.
+Register a POST API handler. Authorize and validate every entry in
+`changes` and save atomically. See [the example](examples/Grids/edit_positions.py)
+and [payloads](examples/README.md#edit-and-save-positions).
+
 ### PlotlyComponent
 Plotly charts (usually auto-converted from go.Figure):
 ```python
@@ -475,6 +482,10 @@ and before `serve()`. Open `clock` under the configured URL prefix. The page
 subscribes to `seconds`, the same channel used in `broadcast_event`.
 Flapi adds the EventSource and pause button. Use trusted HTML for `DIV`
 updates. Escape any user-supplied text before inserting it.
+
+Group components for one tick with
+`manager.broadcast_event(channel, {"MessageType": "batch", "Messages": [grid, tree, plot]})`.
+Pause takes effect between batches. See [the dashboard](examples/LiveData/dashboard.py).
 
 With `include_pause=True`, the browser buffers received messages in memory
 during a pause and replays them in order on resume. The queue lasts only

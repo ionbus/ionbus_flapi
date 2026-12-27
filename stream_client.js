@@ -248,6 +248,18 @@ function watchStream(source, apply, options) {
         return;
     }
 
+    // Pause between ticks, even when a plot inside the tick is asynchronous.
+    async function processBatch(messages) {
+        if (!Array.isArray(messages) || !messages.length) {
+            throw new Error("Expected a nonempty stream batch");
+        }
+        for (const msg of messages) {
+            if (stopped) return;
+            const result = processMessage(msg);
+            if (result && typeof result.then === "function") await result;
+        }
+    }
+
     // Await plot updates so live and replay errors use the same policy.
     async function drain() {
         if (busy || paused || stopped) return;
@@ -257,7 +269,9 @@ function watchStream(source, apply, options) {
             const data = pending[head];
             pending[head++] = null;
             try {
-                const result = processMessage(JSON.parse(data));
+                const msg = JSON.parse(data);
+                const result = msg.MessageType === "batch"
+                    ? processBatch(msg.Messages) : processMessage(msg);
                 if (result && typeof result.then === "function") await result;
             } catch (error) {
                 if (!strict) {

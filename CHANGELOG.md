@@ -4,6 +4,14 @@
 
 ### Added
 
+- [Live dashboards](readme.md#synchronized-dashboard-updates) can group
+  multiple updates into one replayable tick. Try `LiveData/dashboard` for
+  a positions tree, verified totals and a rolling P&L chart.
+
+- [Grid editing](readme.md#saving-grid-edits) supports Save and Cancel,
+  whole-frame submission, immediate saves and per-cell validation errors.
+  Try the three modes in `Grids/EditPositions`.
+
 - [Live table verification](readme.md#optional-live-table-verification)
   checks a complete grid against its publisher at a chosen update or time
   interval. The P&L demo shows how to detect two offsetting errors.

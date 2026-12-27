@@ -8,14 +8,12 @@ from __future__ import annotations
 import datetime as dt
 import json
 import re
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 import numpy as np
 import pandas as pd
-
-from ionbus_utils.enumerate import Enumerate
-from ionbus_utils.general import multiline_comma_join
 
 from ionbus_flapi.components.base import BaseComponent
 from ionbus_flapi.verification import (
@@ -23,6 +21,8 @@ from ionbus_flapi.verification import (
     frame_checksum,
     frame_records,
 )
+from ionbus_utils.enumerate import Enumerate
+from ionbus_utils.general import multiline_comma_join
 
 if TYPE_CHECKING:
     from ionbus_flapi.page import FlapiPage
@@ -371,6 +371,9 @@ class FrameComponent(BaseComponent):
         name: str | int = "",
         **kwargs: Any,
     ):
+        self.save_endpoint = kwargs.pop("save_endpoint", None)
+        self.save_mode = kwargs.pop("save_mode", "changed_rows")
+        self.update_id = kwargs.pop("update_id", None)
         self.verify_key = kwargs.pop("verify_key", None)
         self.revision = kwargs.pop("revision", 0)
         self.format_dict = kwargs.pop("format_dict", {})
@@ -410,22 +413,10 @@ class FrameComponent(BaseComponent):
                 "Editable tree grids are not supported in FrameComponent"
             )
 
-        # Clean up frame values for JavaScript
-        # Use applymap for pandas < 2.1, map for pandas >= 2.1
-        if self.verify_key is not None:
-            if not isinstance(name, str) or not name:
-                raise ValueError("Verified grids require an explicit string name")
-            if self.is_treegrid or self.editable:
-                raise ValueError("Verification requires a read-only flat grid")
-            if type(self.revision) is not int or not (
-                0 <= self.revision <= MAX_SAFE_INTEGER
-            ):
-                raise ValueError("Invalid initial revision")
-            self.frame = frame.copy()
-        elif hasattr(frame, "map"):
-            self.frame = frame.map(cleanup_frame_values_for_js)
-        else:
-            self.frame = frame.applymap(cleanup_frame_values_for_js)
+        if self.save_endpoint is not None:
+            self._validate_editor(frame)
+
+        self.frame = self._prepare_frame(frame, name)
 
         # Validate click hooks against actual dataframe columns.
         if self.row_hook is not None or self.column_hooks:
@@ -440,8 +431,95 @@ class FrameComponent(BaseComponent):
                 list(self.frame.columns),
             )
 
+    def _prepare_frame(self, frame: pd.DataFrame, name: str | int) -> pd.DataFrame:
+        # Clean up frame values for JavaScript
+        # Use applymap for pandas < 2.1, map for pandas >= 2.1
+        if self.verify_key is not None:
+            if not isinstance(name, str) or not name:
+                raise ValueError(
+                    "Verified grids require an explicit string name"
+                )
+            if self.is_treegrid or self.editable:
+                raise ValueError(
+                    "Verification requires a read-only flat grid"
+                )
+            if type(self.revision) is not int or not (
+                0 <= self.revision <= MAX_SAFE_INTEGER
+            ):
+                raise ValueError("Invalid initial revision")
+            return frame.copy()
+        elif self.save_endpoint:
+            return frame.copy()
+        elif hasattr(frame, "map"):
+            return frame.map(cleanup_frame_values_for_js)
+        return frame.applymap(cleanup_frame_values_for_js)
+
+    def _validate_editor(self, frame: pd.DataFrame) -> None:
+        if (
+            not self.editable
+            or not isinstance(self.save_endpoint, str)
+            or not self.save_endpoint.strip()
+        ):
+            raise ValueError(
+                "Saving requires editable=True and a save_endpoint URL"
+            )
+        if self.save_mode not in ("changed_rows", "all_rows", "immediate"):
+            raise ValueError("Invalid grid save_mode")
+        if (
+            not self.update_id
+            or self.update_id not in frame.columns
+            or not frame.columns.is_unique
+        ):
+            raise ValueError("Specify update_id with a unique key column")
+        ids = frame[self.update_id].tolist()
+        if not all(
+            isinstance(v, str)
+            or (type(v) is int and abs(v) <= MAX_SAFE_INTEGER)
+            for v in ids
+        ) or len(set(ids)) != len(ids):
+            raise ValueError(
+                "Grid IDs must be unique strings or safe integers"
+            )
+
     def get_html(self) -> str:
-        return f'<div id="grid{self.name}"></div>'
+        grid = f'<div id="grid{self.name}"></div>'
+        if not self.save_endpoint:
+            return grid
+        buttons = (
+            "Save each edit automatically"
+            if self.save_mode == "immediate"
+            else '<button type="button" class="grid-save" disabled>Save</button> '
+            '<button type="button" class="grid-cancel" disabled>Cancel</button>'
+        )
+        return (
+            "<style>.flapi-pending{box-shadow:inset 0 -3px #d59315!important}"
+            ".flapi-invalid{box-shadow:inset 0 0 0 2px #d23448!important}"
+            ".flapi-edits{margin:.7em 0;display:flex;align-items:center;gap:.6em}"
+            "</style>"
+            f'<div class="flapi-edits">{buttons}<output role="status"></output></div>'
+            + grid
+        )
+
+    def _editor_js(self) -> str:
+        options = {
+            "key": self.update_id,
+            "mode": self.save_mode,
+            "endpoint": self.save_endpoint,
+            "columns": [
+                col
+                for col in self.frame.columns
+                if col != self.update_id
+                and self.format_dict.get(col, {}).get("editable", True)
+            ],
+        }
+        script = (Path(__file__).parents[1] / "grid_edit.js").read_text(
+            encoding="utf-8"
+        )
+        settings = json.dumps(options).replace("<", r"\u003c")
+        return (
+            f"const edits{self.name} = ({script})("
+            f'$("#grid{self.name}"), window.data{self.name}, {settings});'
+        )
 
     def set_requirements(self) -> None:
         if self.page is None:
@@ -468,7 +546,10 @@ class FrameComponent(BaseComponent):
                 f"window.flapiSnapshots.push({metadata});"
             )
         else:
-            data = self.frame.to_dict(orient="records")
+            data = (
+                frame_records(self.frame) if self.save_endpoint
+                else self.frame.to_dict(orient="records")
+            )
         data_fields = []
 
         # All tables with aggregated columns should be sortable
@@ -537,8 +618,12 @@ class FrameComponent(BaseComponent):
                 extra += f", cellsalign:'{cellsalign}'"
             if columntype := row_format.get("columntype"):
                 extra += f", columntype:'{columntype}'"
-            if (coledit := row_format.get("editable")) is not None:
+            if self.save_endpoint and col == self.update_id:
+                extra += ", editable: false"
+            elif (coledit := row_format.get("editable")) is not None:
                 extra += f", editable: {str(coledit).lower()}"
+            if self.save_endpoint:
+                extra += f", cellbeginedit: edits{self.name}.canEdit"
             if col in self.sum_columns:
                 extra += get_javascript_aggregation(
                     row_format.get("overrideTotal")
@@ -700,6 +785,14 @@ class FrameComponent(BaseComponent):
         dropdown_fields = dropdown_fields + "\n" if dropdown_fields else ""
 
         # Build render functions
+        editor = self._editor_js() if self.save_endpoint else ""
+        mark = ""
+        if editor:
+            mark = (
+                f"const mark = edits{self.name}.cellClass(data, column);"
+                "if (mark) return mark;"
+            )
+
         render_string = ""
         for cond, effect in self.format_tuples:
             render_string += f"""if ({cond}) {{
@@ -709,6 +802,7 @@ class FrameComponent(BaseComponent):
 
         number = f"""
         function renderNumber{self.name}(row, column, value, data) {{
+            {mark}
             """
         for cond, effect in self.format_number_tuples:
             number += f"""if ({cond} && value < 0) {{
@@ -749,6 +843,7 @@ class FrameComponent(BaseComponent):
             // Use window scope for SSE streaming compatibility
             window.data{self.name} = {data_string};
             {verification_js}
+            {editor}
             {dropdown_fields}
             var dataAdapter{self.name} = new $.jqx.dataAdapter({{
                 localdata: window.data{self.name},
@@ -762,7 +857,7 @@ class FrameComponent(BaseComponent):
             // Render functions
 
             function render{self.name}(row, column, value, data) {{
-                {render_string}{editable_render}
+                {mark}{render_string}{editable_render}
             }}
             {number}
 
@@ -775,6 +870,8 @@ class FrameComponent(BaseComponent):
                 source: dataAdapter{self.name},
             }});
         """
+        if editor:
+            grid_js += f"edits{self.name}.bind();"
         if self.two_axis_scroll:
             grid_js += self._wheel_js()
         return grid_js + self._click_hook_js()
