@@ -686,9 +686,12 @@ previous forwarded-host checks for `request.user`. These checks do not
 establish a verified identity. In this mode `authenticated_user` stays
 `None` and the identity examples are hidden. Use stable ASCII identifiers
 across backends because header decoding can differ for non-ASCII text.
-In verified mode static files require the proxy too. Robyn reads each
-static file into memory and omits cache validators and range support.
-Use a dedicated download endpoint for large files. FastAPI rejects
+In verified mode static files require the proxy too. Flapi's Robyn file
+handler streams files of 64 KiB or more in 64 KiB chunks. This applies
+to verified static requests, static files when listings are enabled and
+supporting files under `/markdown/`. This handler does not support range
+requests or cache validators. Markdown rendering still reads the full
+document on all backends. FastAPI rejects
 custom WebSocket connections in this mode until a verified WebSocket
 adapter is available.
 
@@ -1308,6 +1311,7 @@ Local edits do not appear on GitHub. In Python, use `ionbus_flapi.__version__`
 for the installed version and `ionbus_flapi.get_flapi_tag()` for the release
 tag. In a Git checkout the helper uses the nearest release tag reachable
 from the current commit, even if the checkout includes newer changes.
+Groups added since that tag show only the link to `main`.
 It returns `None` if no release tag is available locally.
 
 ### Update a copied example server
@@ -1342,7 +1346,8 @@ python -m ionbus_flapi.setup_project my_demo --update-examples --force Grids For
 ```
 
 With no paths, `--force` covers every bundled example file, including
-`app.py`, the README and sample data.
+`app.py`, the README, sample data, bundled Markdown guides under
+`static/docs/` and `static/images/ionbus_flapi.png`.
 
 ```bash
 python -m ionbus_flapi.setup_project my_demo --update-examples --force --dry-run
@@ -1350,7 +1355,7 @@ python -m ionbus_flapi.setup_project my_demo --update-examples --force
 ```
 
 Updates skip identical files and leave retired files, configuration,
-static assets and unrelated files alone. Refreshed README links use the
+other static assets and unrelated files alone. Refreshed README links use the
 port and prefix in `config/local.yaml`. A read-only file that needs replacing
 blocks the update until you make it writable. Linked development projects
 cannot be refreshed this way.

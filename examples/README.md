@@ -17,13 +17,13 @@ Edit `static/docs/README.md` and refresh. Follow the relative link to
 `themes.md` to see an embedded image. To browse the static tree, set
 `static_directory_listing: true` in `config/local.yaml`, restart and visit
 [the static index](http://127.0.0.1:5080/Example_Flapi/static/).
-This is off by default. Updating an older example leaves its static files
-alone.
+Directory listings are off by default.
 
 The index shows the running Flapi version. Each section heading links to
 its `endpoints.py`. Each numbered GitHub link shows
 the release that supplied that file. Linked development projects use the
 nearest release tag on the current branch. **main** follows development.
+Groups added after that tag link only to **main**.
 
 From this project directory, preview an upgrade after installing a newer Flapi.
 
@@ -43,8 +43,9 @@ python -m ionbus_flapi.setup_project . --update-examples --force Grids/paged.py 
 ```
 
 Use `--force Grids` for the entire group. Bare `--force` overwrites all
-bundled examples, including this guide, the launcher and sample data.
-Config and static files stay untouched. Refreshed links in this guide use
+bundled examples, including this guide, the launcher, sample data,
+the example Markdown files in `static/docs/` and `static/images/ionbus_flapi.png`.
+Config and other static files stay untouched. Refreshed links in this guide use
 the current port and prefix in `config/local.yaml`.
 
 Setup copies the project offline. The browser uses CDNs by default.

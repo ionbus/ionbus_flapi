@@ -116,6 +116,7 @@ def test_independent_flags(server):
     client = server(static_directory_listing=True, serve_markdown=False)
     assert client.get("/Demo/static/docs/").status_code == 200
     assert client.get("/Demo/markdown/docs/").status_code == 404
+    assert client.get("/Demo/markdown/docs/README.md").status_code == 404
 
 
 def test_outside_root(server, tmp_path):

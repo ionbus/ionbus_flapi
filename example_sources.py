@@ -48,6 +48,30 @@ def get_flapi_tag() -> str | None:
         return None
 
 
+def tagged_examples(tag: str | None) -> frozenset[str] | None:
+    """List project paths present at a checkout's tag. Releases need no Git."""
+    if not tag or __version__ != "0.0.0":
+        return None
+    try:
+        tree = subprocess.check_output(
+            ["git", "ls-tree", "-rz", "--name-only", f"{tag}:examples"],
+            cwd=Path(__file__).resolve().parent,
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=2,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return frozenset()
+    paths = set(tree.split("\0"))
+    paths.discard("")
+    for path in list(paths):
+        if path.startswith("docs/"):
+            paths.add("static/" + path)
+        elif path == "ionbus_flapi.png":
+            paths.add("static/images/" + path)
+    return frozenset(paths)
+
+
 def read_manifest(project: Path) -> dict:
     """Validate shared update and source metadata before using it."""
     try:
@@ -81,6 +105,7 @@ class ExampleSources:
     def __init__(self, project: Path):
         self.versions = None
         self.tag = None
+        self.tagged = None
         try:
             if (project / MANIFEST).exists():
                 self.versions = read_manifest(project)["files"]
@@ -90,6 +115,7 @@ class ExampleSources:
                 == (EXAMPLES / "sampleData").resolve()
             ):
                 self.tag = get_flapi_tag()
+                self.tagged = tagged_examples(self.tag)
         except (OSError, ValueError) as exc:
             logging.getLogger(__name__).warning(
                 "Skipping numbered example links. %s", exc
@@ -107,6 +133,8 @@ class ExampleSources:
             if path not in self.versions:
                 return ""
             tag = self.versions[path].get("version")
+        elif self.tagged is not None and path not in self.tagged:
+            tag = None
         refs = ["main"] if path in self.bundled else []
         if isinstance(tag, str) and re.fullmatch(r"[0-9]+(?:\.[0-9]+)+", tag):
             refs.insert(0, tag)

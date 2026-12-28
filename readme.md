@@ -33,6 +33,11 @@ Startup reports which source it selected and never downloads libraries.
 [Choose automatic, local or CDN hosting](REFERENCE.md#host-the-browser-libraries-locally)
 with `asset_source` in the YAML file.
 
+**Markdown** — Flapi enables `/markdown/<path>` by default. It renders
+Markdown from `static/`, including raw HTML, and serves supporting files.
+Only publish trusted documents. Set `serve_markdown: false` in your YAML
+to disable this route.
+
 ### Copy the example server
 
 Start here to explore working grids, forms, charts and live dashboards.

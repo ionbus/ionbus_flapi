@@ -287,7 +287,8 @@ class RobynFlapiApp(FlapiApp):
             register_static(self)
         else:
             self.app.serve_directory(
-                prepare_url("/static"), str(Path("static").resolve()),
+                prepare_url("/static"),
+                str(Path("static").resolve()),
                 show_files_listing=False,
             )
 
@@ -345,9 +346,23 @@ class RobynFlapiApp(FlapiApp):
             self.executor.shutdown(wait=False)
 
 
+_FILE_CHUNK_SIZE = 64 * 1024
+
+
+def _file_chunks(source, first: bytes):
+    with source:
+        try:
+            yield first
+            while chunk := source.read(_FILE_CHUNK_SIZE):
+                yield chunk
+        except GeneratorExit:
+            # A disconnected Robyn client can close us on a native worker.
+            return
+
+
 def _robyn_file(path: Path):
     """Send a validated file from either static or Markdown routes."""
-    from robyn import Response
+    from robyn import Headers, Response, StreamingResponse
 
     kind = (
         _STATIC_TYPES.get(path.suffix.lower())
@@ -355,8 +370,22 @@ def _robyn_file(path: Path):
         or "application/octet-stream"
     )
     headers = {"Content-Type": kind, "X-Content-Type-Options": "nosniff"}
-    body = b"" if get_request_context().method == "HEAD" else path.read_bytes()
-    return Response(200, headers, body=body)
+    if get_request_context().method == "HEAD":
+        return Response(200, headers, body=b"")
+    source = path.open("rb")
+    try:
+        first = source.read(_FILE_CHUNK_SIZE)
+        if len(first) < _FILE_CHUNK_SIZE:
+            source.close()
+            return Response(200, headers, body=first)
+        return StreamingResponse(
+            _file_chunks(source, first),
+            headers=Headers(headers),
+            media_type=kind,
+        )
+    except BaseException:
+        source.close()
+        raise
 
 
 def _not_found_handler(excp: Exception | None = None) -> str:
@@ -387,7 +416,7 @@ def _index_heading(title: str, is_example: bool) -> str:
                 'target="_blank" rel="noopener noreferrer">'
                 f'<img src="{logo}" alt="Ionbus Flapi" width="720" '
                 'height="480"></a>'
-                '</header>'
+                "</header>"
             )
     return heading
 
@@ -598,14 +627,13 @@ def _check_multipart() -> None:
             raise ImportError("FastAPI requires python-multipart") from exc
 
 
-def initialize(config: str | dict) -> None:
-    """Initialize a FlapiApp based on configuration settings.
+def _prepare_config(config: str | dict) -> dict:
+    """Load YAML or shallow-copy the supplied dictionary.
 
-    Args:
-        config: Either a filename of a YAML config file, or a Python
-            dictionary with configuration settings.
+    Apply defaults and check shared settings before constructing a backend
+    so invalid settings can be rejected before replacing the current server.
     """
-    global _flapi_app, _server_initialized  # noqa: PLW0603
+    from ionbus_flapi.proxy import configure_proxy
 
     if isinstance(config, str):
         with open(config, encoding="utf-8") as f:
@@ -619,8 +647,6 @@ def initialize(config: str | dict) -> None:
     config_obj.setdefault("port", 8000)
     config_obj.setdefault("max_threads", 10)
     config_obj.setdefault("use_proxy", False)
-    from ionbus_flapi.proxy import configure_proxy
-
     configure_proxy(config_obj)
     config_obj.setdefault("proxy_prefix", None)
     config_obj.setdefault("show_shutdown", False)
@@ -638,7 +664,19 @@ def initialize(config: str | dict) -> None:
     if "{app_name}" in title:
         title = title.replace("{app_name}", app_name or "Flapi")
     config_obj["title"] = title
+    return config_obj
 
+
+def initialize(config: str | dict) -> None:
+    """Initialize a FlapiApp based on configuration settings.
+
+    Args:
+        config: Either a filename of a YAML config file, or a Python
+            dictionary with configuration settings.
+    """
+    global _flapi_app, _server_initialized  # noqa: PLW0603
+
+    config_obj = _prepare_config(config)
     app_type = config_obj["app_type"]
     static = Path("static")
     if app_type == "flask":

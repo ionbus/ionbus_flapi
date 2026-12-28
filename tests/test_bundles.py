@@ -155,4 +155,8 @@ def test_build_includes_examples():
         p.relative_to(ROOT).as_posix()
         for p in (ROOT / "examples").rglob("*.py")
     )
+    expected.update(
+        p.relative_to(ROOT).as_posix()
+        for p in (ROOT / "examples/docs").rglob("*.md")
+    )
     assert expected <= included.keys()

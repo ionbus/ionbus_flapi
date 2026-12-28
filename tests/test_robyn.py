@@ -1,12 +1,48 @@
 """Exercise the optional Robyn backend without opening a socket."""
 
 from importlib.util import find_spec
+from io import BytesIO
+from unittest.mock import Mock
 
 import pytest
+
+from ionbus_flapi import app
 
 pytestmark = pytest.mark.skipif(
     find_spec("robyn") is None, reason="Robyn extra"
 )
+
+
+@pytest.mark.parametrize("disconnect", [False, True])
+def test_static_file_stream(monkeypatch, disconnect):
+    robyn = pytest.importorskip("robyn")
+
+    size = app._FILE_CHUNK_SIZE
+    data = bytes(range(256)) * (size // 256 * 3) + b"end"
+    source = BytesIO(data)
+    path = Mock(suffix=".js")
+    path.open.return_value = source
+    request = Mock(method="HEAD")
+    monkeypatch.setattr(app, "get_request_context", lambda: request)
+    app._robyn_file(path)
+    path.open.assert_not_called()
+    request.method = "GET"
+    reply = app._robyn_file(path)
+    assert isinstance(reply, robyn.StreamingResponse)
+    assert reply.media_type == "text/javascript"
+    assert reply.headers.get("X-Content-Type-Options") == "nosniff"
+    assert source.tell() == size
+    chunks = reply.content
+    assert next(chunks) == data[:size]
+    assert source.tell() == size
+    if disconnect:
+        with pytest.raises(StopIteration):
+            chunks.throw(GeneratorExit)
+    else:
+        rest = list(chunks)
+        assert max(map(len, rest)) <= size
+        assert b"".join(rest) == data[size:]
+    assert source.closed
 
 
 def test_robyn_without_prefix(monkeypatch):

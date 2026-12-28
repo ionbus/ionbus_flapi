@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 import ionbus_flapi as flapi
 from ionbus_flapi import example_project as example
-from ionbus_flapi import routing
+from ionbus_flapi import example_sources, routing
 from ionbus_flapi.app import _register_core_routes
 from ionbus_flapi.example_sources import MANIFEST, ExampleSources
 from ionbus_flapi.setup_project import main
@@ -27,9 +27,14 @@ def snapshot(root):
     }
 
 
+def mock_release(monkeypatch, version):
+    monkeypatch.setattr(example_sources, "__version__", version)
+    monkeypatch.setattr(example, "get_flapi_tag", lambda: version)
+
+
 def test_update(tmp_path, monkeypatch, capsys):
     project = tmp_path / "demo"
-    monkeypatch.setattr(example, "get_flapi_tag", lambda: "1.2.0.0")
+    mock_release(monkeypatch, "1.2.0.0")
     example.create_example(project, prefix="Custom", port=7000)
     edited = project / "Forms/endpoints.py"
     edited.write_bytes(b"my code")
@@ -47,7 +52,7 @@ def test_update(tmp_path, monkeypatch, capsys):
     files["Forms/added.py"] = b"added"
     del files["Grids/paged.py"]
     monkeypatch.setattr(example, "_bundle", lambda *_: files)
-    monkeypatch.setattr(example, "get_flapi_tag", lambda: "1.3.0.0")
+    mock_release(monkeypatch, "1.3.0.0")
     args = ["setup_project", str(project), "--update-examples"]
     before = snapshot(project)
     monkeypatch.setattr(sys, "argv", args + ["--dry-run"])
@@ -84,6 +89,58 @@ def test_update(tmp_path, monkeypatch, capsys):
         assert (project / path).read_bytes() == b"keep"
 
 
+def test_update_adds_and_protects_static_examples(tmp_path):
+    project = tmp_path / "demo"
+    example.create_example(project)
+    manifest = project / MANIFEST
+    record = json.loads(manifest.read_bytes())
+    docs = "static/docs/README.md"
+    logo = "static/images/ionbus_flapi.png"
+    custom = "static/docs/themes.md"
+    for name in (docs, logo, custom):
+        del record["files"][name]
+        (project / name).unlink()
+    manifest.write_text(json.dumps(record))
+    (project / custom).write_bytes(b"my guide")
+    example.update_examples(project, dry_run=True)
+    assert not (project / logo).exists()
+    example.update_examples(project)
+    entries = json.loads(manifest.read_bytes())["files"]
+    for name in (docs, logo):
+        assert name in entries and (project / name).is_file()
+    assert (project / custom).read_bytes() == b"my guide"
+    (project / docs).write_bytes(b"edited")
+    (project / logo).unlink()
+    example.update_examples(project)
+    assert (project / docs).read_bytes() == b"edited"
+    assert not (project / logo).exists()
+    example.update_examples(project, force=True, paths=[logo])
+    assert (project / logo).is_file()
+    assert (project / docs).read_bytes() == b"edited"
+
+
+def test_checkout_only_links_files_present_at_tag(tmp_path, monkeypatch):
+    tag = "1.0.0.123"
+    monkeypatch.setattr(example_sources, "__version__", "0.0.0")
+    for module in (example, example_sources):
+        monkeypatch.setattr(module, "get_flapi_tag", lambda: tag)
+    monkeypatch.setattr(
+        example_sources.subprocess,
+        "check_output",
+        lambda *a, **kw: "app.py\0Forms/endpoints.py\0docs/README.md\0",
+    )
+    project = tmp_path / "demo"
+    example.create_example(project)
+    files = json.loads((project / MANIFEST).read_bytes())["files"]
+    assert files["Grids/endpoints.py"]["version"] is None
+    assert files["static/docs/README.md"]["version"] == tag
+    for root in (project, example.EXAMPLES):
+        sources = ExampleSources(root)
+        assert tag in sources.section_links("Forms")
+        assert tag not in sources.section_links("Grids")
+        assert "/main/" in sources.section_links("Grids")
+
+
 def test_force_without_manifest(tmp_path):
     project = tmp_path / "demo"
     example.create_example(project)
@@ -111,7 +168,7 @@ def test_links_never_overwritten(tmp_path):
 
 def test_markdown_and_sources(tmp_path, monkeypatch):
     project = tmp_path / "demo"
-    monkeypatch.setattr(example, "get_flapi_tag", lambda: "1.2.0.0")
+    mock_release(monkeypatch, "1.2.0.0")
     example.create_example(project, prefix="Demo")
     monkeypatch.chdir(project)
     monkeypatch.syspath_prepend(str(project))
@@ -259,13 +316,13 @@ def test_read_only_preflight(tmp_path, monkeypatch):
 
 def test_interrupted_update(tmp_path, monkeypatch):
     project = tmp_path / "demo"
-    monkeypatch.setattr(example, "get_flapi_tag", lambda: "1.2.0.0")
+    mock_release(monkeypatch, "1.2.0.0")
     example.create_example(project)
     manifest = project / MANIFEST
     before = manifest.read_bytes()
     files = {"app.py": b"new launcher", "README.md": b"new guide"}
     monkeypatch.setattr(example, "_bundle", lambda *_: files)
-    monkeypatch.setattr(example, "get_flapi_tag", lambda: "1.3.0.0")
+    mock_release(monkeypatch, "1.3.0.0")
     replace = Path.replace
 
     def interrupted(self, target):

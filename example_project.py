@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import shutil
 import stat
 import tempfile
 from collections.abc import Sequence
@@ -16,6 +15,7 @@ from ionbus_flapi.example_sources import (
     MANIFEST,
     get_flapi_tag,
     read_manifest,
+    tagged_examples,
 )
 from ionbus_flapi.link_examples import EXAMPLES, ensure_links
 from ionbus_flapi.static_defaults import create_static_files
@@ -41,8 +41,13 @@ def create_example(
         files = _bundle(base_url, prefix)
         if link:
             ensure_links(project)
-            for name in ("app.py", "README.md"):
-                (project / name).write_bytes(files[name])
+            for name, data in files.items():
+                if name in ("app.py", "README.md") or name.startswith(
+                    "static/"
+                ):
+                    target = project / name
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(data)
         else:
             _apply(project, files, {}, port, prefix, creating=True)
         config = yaml.safe_load((EXAMPLES / "local.yaml").read_bytes())
@@ -53,16 +58,6 @@ def create_example(
         )
 
         create_static_files(project)
-        images = project / "static/images"
-        images.mkdir(exist_ok=True)
-        shutil.copyfile(
-            EXAMPLES / "ionbus_flapi.png", images / "ionbus_flapi.png"
-        )
-        shutil.copytree(
-            EXAMPLES / "docs",
-            project / "static/docs",
-            copy_function=shutil.copyfile,
-        )
         project.rename(destination)
 
     if link:
@@ -83,7 +78,14 @@ def _bundle(base_url: str, prefix: str) -> dict[str, bytes]:
     files = {
         "app.py": (EXAMPLES / "app.py").read_bytes(),
         "README.md": guide.encode(),
+        "static/images/ionbus_flapi.png": (
+            EXAMPLES / "ionbus_flapi.png"
+        ).read_bytes(),
     }
+    for doc in sorted((EXAMPLES / "docs").rglob("*.md")):
+        files["static/" + doc.relative_to(EXAMPLES).as_posix()] = (
+            doc.read_bytes()
+        )
     for endpoint in sorted(EXAMPLES.glob("*/endpoints.py")):
         for module in sorted(endpoint.parent.glob("*.py")):
             files[module.relative_to(EXAMPLES).as_posix()] = (
@@ -268,6 +270,7 @@ def _apply(
 ) -> None:
     selected = _selection(files, paths)
     tag = get_flapi_tag()
+    tagged = tagged_examples(tag)
     entries = previous.copy()
     changes = {}
     actions = {}
@@ -287,7 +290,8 @@ def _apply(
             continue
         if action != "UNCHANGED":
             changes[name] = data
-        entries[name] = {"sha256": digest, "version": tag}
+        version = tag if tagged is None or name in tagged else None
+        entries[name] = {"sha256": digest, "version": version}
     if not paths:
         actions.update(
             dict.fromkeys(sorted(previous.keys() - files.keys()), "RETIRED")
