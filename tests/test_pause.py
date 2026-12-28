@@ -9,6 +9,7 @@ import pytest
 
 from ionbus_flapi import FrameComponent, frame_checksum, frame_records
 from ionbus_flapi.event_stream import EventStreamManager, EventStreamTypes
+from ionbus_flapi.page import _stream_startup
 
 pytestmark = pytest.mark.skipif(
     not shutil.which("node"), reason="Requires Node.js"
@@ -675,4 +676,49 @@ assert.throws(()=>applyMessage({MessageType:"tree_grid",Snapshot:true,
   GridName:"Missing"}),/Unknown tree grid/);
 """,
         setup=setup + grid.get_document_ready_js(),
+    )
+
+
+@pytest.mark.parametrize(
+    ("libraries", "expected"),
+    [
+        ("", "jQuery did not load"),
+        ("window.jQuery = {};", "jqWidgets did not load"),
+        ("window.jQuery = {jqx:{dataAdapter:{}}};", "grid setup failed"),
+    ],
+)
+def test_stream_startup_error(libraries, expected):
+    script = _stream_startup('throw Error("grid setup failed");', True)
+    js = script.partition("<script>")[2].partition("</script>")[0]
+    harness = """
+const assert = require("assert").strict;
+const window = globalThis;
+const elements = {streamStatus:{}, reloadStream:{hidden:true}, pauseStream:{}};
+const document = {
+    getElementById: id => elements[id],
+    addEventListener: (name, fn) => fn()
+};
+let reloaded = false;
+const location = {reload: () => {reloaded = true;}};
+"""
+    checks = """
+assert.equal(elements.streamStatus.textContent, "Could not start live updates: " + expected);
+assert.equal(elements.pauseStream.disabled, true);
+assert.equal(elements.reloadStream.hidden, false);
+elements.reloadStream.onclick();
+assert.ok(reloaded);
+"""
+    subprocess.run(
+        [
+            "node",
+            "-e",
+            harness
+            + libraries
+            + js
+            + "const expected = "
+            + json.dumps(expected)
+            + ";"
+            + checks,
+        ],
+        check=True,
     )

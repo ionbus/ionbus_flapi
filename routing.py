@@ -214,7 +214,6 @@ class RoutingProvider:
             show_in_dir,
             show_in_dropdown,
             use_trailing_slash,
-            handler=func,
         )
         self.register_endpoint_page(
             address, name or "", func, *args, **kwargs
@@ -242,8 +241,6 @@ class RoutingProvider:
         show_in_dir: bool = True,
         show_in_dropdown: bool | None = None,
         use_trailing_slash: bool = False,
-        *,
-        handler: Callable | None = None,
     ) -> str:
         """Register URL and create URLreg entry."""
         local_name = name = name.strip("/")
@@ -273,8 +270,6 @@ class RoutingProvider:
             ep_description,
             show_in_dir=show_in_dir,
         )
-        if self.example_sources and group and show_in_dir:
-            self.example_sources.register(address, group, handler)
         logger.info(f"Registered endpoint at '{address}'")
         return address
 

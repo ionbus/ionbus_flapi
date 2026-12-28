@@ -8,6 +8,7 @@ from __future__ import annotations
 import inspect
 import os
 from functools import partial
+from html import escape
 from importlib import import_module
 from mimetypes import guess_type
 from pathlib import Path
@@ -22,7 +23,11 @@ from ionbus_flapi.config import (
     get_config,
     set_app_name,
 )
-from ionbus_flapi.errors import InitializationError, NotInitializedError
+from ionbus_flapi.errors import (
+    InitializationError,
+    NoContextError,
+    NotInitializedError,
+)
 from ionbus_flapi.request import get_request_context
 from ionbus_flapi.response import (
     wrap_fastapi_func,
@@ -369,15 +374,64 @@ def _not_found_handler(excp: Exception | None = None) -> str:
     """
 
 
+def _index_heading(title: str, is_example: bool) -> str:
+    heading = f"<h1>{title}</h1>"
+    if is_example:
+        from ionbus_flapi.file_host import has_static_file
+
+        if has_static_file("images/ionbus_flapi.png"):
+            logo = escape(prepare_url("/static/images/ionbus_flapi.png"))
+            heading = (
+                f'<header class="example-header">{heading}'
+                '<a href="https://ionbus.info/ionbus_flapi.html" '
+                'target="_blank" rel="noopener noreferrer">'
+                f'<img src="{logo}" alt="Ionbus Flapi" width="720" '
+                'height="480"></a>'
+                '</header>'
+            )
+    return heading
+
+
+def _index_intro(backend: str, username: str | None, sources) -> str:
+    html = ""
+    index_body = get_config("index_body")
+    if index_body:
+        # Substitute only these tokens. Leave CSS and JS braces untouched.
+        body = index_body.replace("{backend}", backend)
+        if not username:
+            body = body.replace(" {username}", "")
+        body = body.replace("{username}", escape(username or ""))
+        html += f"<div>{body}</div><hr>\n"
+
+    if sources:
+        from ionbus_flapi.file_host import has_static_file
+
+        if get_config("serve_markdown", True) and has_static_file(
+            "docs/README.md"
+        ):
+            guide = escape(prepare_url("/markdown/docs/README.md"))
+            html += (
+                f'<p><a href="{guide}">Explore the example server</a> · '
+                "This guide is a Markdown file. Flapi renders it directly "
+                "from <code>static/docs/README.md</code>.</p>"
+            )
+        html += sources.introduction()
+    return html
+
+
 def _index_page() -> str:
     """Generate the index/home page listing all endpoints."""
-    title = get_config("title", "Flapi Server")
-
-    # Get current theme from cookie
+    backend = get_app_name()
+    title = get_config("title", "Flapi Server").replace("{backend}", backend)
     try:
-        theme = get_request_context().theme
-    except Exception:
-        theme = "system"
+        request = get_request_context()
+    except NoContextError:
+        request = None
+    theme = request.theme if request else "system"
+    username = request.authenticated_user if request else None
+
+    sources = get_example_sources()
+    heading = _index_heading(title, sources is not None)
 
     # Theme toggle JavaScript
     theme_js = """
@@ -418,6 +472,23 @@ def _index_page() -> str:
         #themeDiv {{ display: flex; gap: 5px; position: absolute;
             right: 10px; top: 10px; }}
         #themeDiv > div, #themeDiv > span {{ align-self: center; }}
+        .example-header h1 {{
+            margin: .25em 0 .5em;
+            font-size: min(7.5vw, 2.625rem);
+        }}
+        .example-header a {{
+            display: block;
+            width: min(100%, 720px);
+        }}
+        .example-header img {{
+            display: block;
+            width: 100%;
+            height: auto;
+            border-radius: 8px;
+        }}
+        @media (max-width: 600px) {{
+            body:has(.example-header) #themeDiv span {{ display: none; }}
+        }}
     </style>
 </head>
 <body>
@@ -427,21 +498,15 @@ def _index_page() -> str:
             class="icon" id="themeButton" onclick="cycleTheme()"
             title="Click to cycle: system -> light -> dark" />
     </div>
-    <h1>{title}</h1>
+    {heading}
 """
 
-    sources = get_example_sources()
-    if sources:
-        html += sources.introduction()
-
-    # Add custom index body if configured
-    index_body = get_config("index_body")
-    if index_body:
-        html += f"<div>{index_body}</div><hr>\n"
+    html += _index_intro(backend, username, sources)
 
     # List endpoint groups
     html += "<h2>Available Endpoints</h2>\n"
 
+    api_links = ""
     for group, endpoints in URLreg.endpoints.items():
         # Ungrouped routes are stored directly in the registry.
         if isinstance(endpoints, URLreg):
@@ -449,26 +514,30 @@ def _index_page() -> str:
                 desc = endpoints.description or endpoints.name
                 html += f'<p><a href="{endpoints.address}">{desc}</a></p>\n'
             continue
-        html += f"<h3>{group}</h3>\n"
+        visible = [page for page in endpoints.values() if page.show_in_dir]
+        if not visible:
+            # API routes are documented separately below.
+            if sources and group == "APIs":
+                api_links = sources.section_links(group)
+            continue
+        links = sources.section_links(group) if sources else ""
+        suffix = f" &nbsp; {links}" if links else ""
+        html += f"<h3>{group}{suffix}</h3>\n"
 
         # Add group description if available
         if group in HTML_DOCS:
             html += HTML_DOCS[group]
 
         html += "<ul>\n"
-        for name, urlreg in endpoints.items():
-            if urlreg.show_in_dir:
-                desc = urlreg.description or name
-                links = sources.links(urlreg.address) if sources else ""
-                html += f'<li><a href="{urlreg.address}">{desc}</a>'
-                if links:
-                    html += f" &nbsp; {links}"
-                html += "</li>\n"
+        for page in visible:
+            desc = page.description or page.name
+            html += f'<li><a href="{page.address}">{desc}</a></li>\n'
         html += "</ul>\n"
 
     # List API endpoints if any
     if URLreg.api_docs:
-        html += "<h2>API Endpoints</h2>\n"
+        suffix = f" &nbsp; {api_links}" if api_links else ""
+        html += f"<h2>API Endpoints{suffix}</h2>\n"
         html += "<table border='1' cellpadding='8'>\n"
         html += "<tr><th>Endpoint</th><th>Description</th></tr>\n"
         for endpoint, doc in URLreg.api_docs.items():

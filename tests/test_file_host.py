@@ -5,7 +5,9 @@ from __future__ import annotations
 import pytest
 
 import ionbus_flapi as flapi
+from ionbus_flapi import routing
 from ionbus_flapi.app import _register_core_routes
+from ionbus_flapi.example_sources import ExampleSources
 from ionbus_flapi.routing import URLreg
 
 
@@ -139,3 +141,67 @@ def test_outside_root(server, tmp_path):
 def test_flags_require_boolean(key):
     with pytest.raises(flapi.InitializationError, match=key):
         flapi.initialize({"app_type": "fastapi", key: "false"})
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_homepage_guide(server, tmp_path, enabled):
+    images = tmp_path / "static/images"
+    images.mkdir()
+    (images / "ionbus_flapi.png").write_bytes(b"image")
+    client = server(serve_markdown=enabled, index_body="<p>Welcome</p>")
+    link = 'href="/Demo/markdown/docs/README.md"'
+    logo = 'src="/Demo/static/images/ionbus_flapi.png"'
+    ordinary = client.get("/Demo").text
+    assert link not in ordinary and logo not in ordinary
+    routing.ROUTING_PROVIDER.example_sources = ExampleSources(tmp_path)
+    home = client.get("/Demo")
+    assert home.status_code == 200
+    assert "<p>Welcome</p>" in home.text
+    assert (
+        home.text.index("<h1>")
+        < home.text.index(logo)
+        < home.text.index("<p>Welcome</p>")
+    )
+    if not server.robyn:  # Native static files bypass Robyn’s test client.
+        assert (
+            client.get("/Demo/static/images/ionbus_flapi.png").text == "image"
+        )
+    assert (link in home.text) == enabled
+    assert ("This guide is a Markdown file" in home.text) == enabled
+    (tmp_path / "static/docs/README.md").unlink()
+    assert link not in client.get("/Demo").text
+
+
+def test_local_greeting(server):
+    client = server(index_body="Hello {username}!")
+    response = client.get("/Demo", headers={"X-Webauth-User": "fake"})
+    assert "Hello!" in response.text
+
+
+def test_verified_greeting(server, tmp_path):
+    secret = tmp_path / "secret"
+    secret.write_text("x" * 64)
+    client = server(
+        use_proxy=True,
+        public_url="https://localhost",
+        proxy_secret_file=str(secret),
+        identity_header="X-Login",
+        require_identity=False,
+        title="{app_name} on {backend}",
+        index_body="<h2>Hello {username}!</h2><p>{backend} {other}</p>",
+    )
+    headers = {"Host": "localhost", "X-Flapi-Proxy": secret.read_text()}
+    for user, greeting in [
+        ("cplager", "Hello cplager!"),
+        ("A&B<test>", "Hello A&amp;B&lt;test&gt;!"),
+        (None, "Hello!"),
+    ]:
+        request_headers = dict(headers)
+        if user:
+            request_headers["X-Login"] = user
+        response = client.get("/Demo", headers=request_headers)
+        assert response.status_code == 200
+        backend = flapi.get_flapi().server_type()
+        assert f"<title>Demo on {backend}</title>" in response.text
+        assert f"<h2>{greeting}</h2>" in response.text
+        assert f"<p>{backend} {{other}}</p>" in response.text

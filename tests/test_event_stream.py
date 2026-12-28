@@ -32,6 +32,28 @@ def test_independent_sequences_and_idle_heartbeat():
     assert payload == {"MessageType": "div"}
 
 
+@pytest.mark.parametrize("heartbeat", [False, True])
+def test_disconnect_returns_normally_and_preserves_subscription(heartbeat):
+    manager = EventStreamManager("updates")
+    key = manager.create_stream("ticker")
+    stream = manager.streams[key]
+    events = stream.stream()
+    if heartbeat:
+        with patch.object(stream.event_queue, "get", side_effect=queue.Empty):
+            assert "event: heartbeat" in next(events)
+    else:
+        manager.broadcast_event("ticker", {})
+        assert next(events).startswith(f"id: {key}:1\n")
+
+    # close() masks an escaping GeneratorExit, so inject it directly.
+    with pytest.raises(StopIteration):
+        events.throw(GeneratorExit)
+    manager.broadcast_event("ticker", {})
+    resumed = manager._find_stream(key, "ticker")
+    expected = 1 if heartbeat else 2
+    assert next(resumed.stream()).startswith(f"id: {key}:{expected}\n")
+
+
 def test_slow_client_reconnect_gets_new_generation():
     manager = EventStreamManager("updates")
     original = manager.create_stream("ticker")

@@ -134,6 +134,8 @@ def _local_config() -> dict:
         defaults = yaml.safe_load(base.read_bytes())
         for key in (
             "proxy_prefix",
+            "title",
+            "index_body",
             "asset_source",
             "asset_versions",
             *LEGACY_ASSET_KEYS,

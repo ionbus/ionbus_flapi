@@ -15,6 +15,12 @@ from ionbus_flapi.page import (
 )
 
 
+@pytest.fixture(autouse=True)
+def empty_directory(monkeypatch):
+    """Render without relying on a server initialized by other tests."""
+    monkeypatch.setattr("ionbus_flapi.page.get_url_dict", lambda: {})
+
+
 class TestCssStyle:
     """Tests for _css_style function."""
 

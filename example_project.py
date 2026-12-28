@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 import stat
 import tempfile
 from collections.abc import Sequence
@@ -52,20 +53,15 @@ def create_example(
         )
 
         create_static_files(project)
-        docs = project / "static/docs"
-        docs.mkdir()
-        (docs / "README.md").write_text(
-            "# Markdown hosting\n\n"
-            "This page comes from `static/docs/README.md`. "
-            "Open the [theme guide](themes.md) to try a relative link.\n",
-            encoding="utf-8",
+        images = project / "static/images"
+        images.mkdir(exist_ok=True)
+        shutil.copyfile(
+            EXAMPLES / "ionbus_flapi.png", images / "ionbus_flapi.png"
         )
-        (docs / "themes.md").write_text(
-            "# Themes\n\n"
-            "![System theme](../assets/system-mode.svg)\n\n"
-            "Use the theme button to cycle through system, light and dark.\n\n"
-            "[Back to the guide](README.md)\n",
-            encoding="utf-8",
+        shutil.copytree(
+            EXAMPLES / "docs",
+            project / "static/docs",
+            copy_function=shutil.copyfile,
         )
         project.rename(destination)
 

@@ -45,6 +45,13 @@ def test_bundled_example(tmp_path, monkeypatch):
     for route in ("LiveData/opening", "LiveData/reports",
                   "LiveData/dynamic_tree", "Grids/PagedOrders"):
         assert f"http://127.0.0.1:8123/Demo/{route}" in guide
+    logo = project / "static/images/ionbus_flapi.png"
+    assert logo.read_bytes() == (example.EXAMPLES / "ionbus_flapi.png").read_bytes()
+    for name in ("README.md", "themes.md"):
+        source = example.EXAMPLES / "docs" / name
+        copy = project / "static/docs" / name
+        assert copy.read_bytes() == source.read_bytes()
+        assert not copy.samefile(source)
     assert (project / "static/base.css").exists()
     assert not (project / "static/flapi-assets").exists()
     for name in (

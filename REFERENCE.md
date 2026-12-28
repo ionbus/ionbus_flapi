@@ -730,6 +730,35 @@ The theme toggle button cycles through themes when clicked. To add it:
 FlapiPage(title="My Page", objects=[...], theme_toggle=True)
 ```
 
+### Homepage description
+
+Set `index_body` in the server YAML to display a short introduction above
+the endpoint list. Flapi inserts this field as trusted HTML. Markdown
+syntax in the field is displayed literally. Link to a rendered Markdown
+file for longer documentation.
+
+```yaml
+proxy_prefix: My_App
+title: "Reports on {backend}"
+index_body: |
+  <h2>Hello {username}!</h2>
+  <p>Browse daily reports or read the
+  <a href="/My_App/markdown/docs/README.md">report guide</a>.</p>
+```
+
+`{backend}` in `title` or `index_body` displays FastAPI, Flask or Robyn.
+In Python, call `get_app_name()` after initialization. The existing
+`{app_name}` in `title` uses the URL prefix, falling back to `app_type`.
+
+In `index_body`, `{username}` inserts the HTML-escaped, verified proxy
+identity as text. For example, the heading reads **Hello cplager!** when
+that user is signed in. Without a verified identity Flapi removes the token
+and one preceding space, leaving **Hello!**. Omit the heading to skip
+the greeting. Use the token in HTML text only.
+
+Example servers automatically link to `static/docs/README.md` when it
+exists and Markdown hosting is enabled.
+
 ### Serving Markdown and browsing static files
 
 These independent YAML settings work with FastAPI, Flask and Robyn.
@@ -1272,11 +1301,14 @@ If the download fails, the project remains usable and you can retry the
 asset command separately. Git and Node.js are unnecessary.
 
 Use `--port 8080` or `--prefix Demo` to customize the local URL.
-The example index displays the running Flapi version. Its GitHub links
-open the original source for each copied file and the current `main` branch.
+The example index displays the running Flapi version. Each section heading
+links to its `endpoints.py` on GitHub. The numbered link opens the original release
+and `main` opens the latest code.
 Local edits do not appear on GitHub. In Python, use `ionbus_flapi.__version__`
 for the installed version and `ionbus_flapi.get_flapi_tag()` for the release
-tag. An untagged source checkout returns `None` for the tag.
+tag. In a Git checkout the helper uses the nearest release tag reachable
+from the current commit, even if the checkout includes newer changes.
+It returns `None` if no release tag is available locally.
 
 ### Update a copied example server
 

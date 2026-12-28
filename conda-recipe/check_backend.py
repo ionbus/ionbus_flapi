@@ -9,6 +9,9 @@ from ionbus_flapi import get_flapi, initialize
 root = files("ionbus_flapi")
 for asset in (
     "markdown.css",
+    "examples/ionbus_flapi.png",
+    "examples/docs/README.md",
+    "examples/docs/themes.md",
     "grid_shared.js",
     "deployment/Caddyfile",
     "deployment/nginx.conf",

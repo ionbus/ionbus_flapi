@@ -281,20 +281,25 @@ class EventStream:
             try:
                 sequence, first, event = self.event_queue.get(timeout=1.0)
             except queue.Empty:
-                yield (
+                message = (
                     f"id: {self.unique_id}:{self._sent}\n"
                     "event: heartbeat\ndata: {}\n\n"
                 )
-                continue
-            with self._lock:
-                if first:
-                    self._waiting -= 1
-                self._sent = sequence
-            self.event_queue.task_done()
-            yield (
-                f"id: {self.unique_id}:{sequence}\n"
-                f"data: {event}\n\n"
-            )
+            else:
+                with self._lock:
+                    if first:
+                        self._waiting -= 1
+                    self._sent = sequence
+                self.event_queue.task_done()
+                message = (
+                    f"id: {self.unique_id}:{sequence}\ndata: {event}\n\n"
+                )
+            try:
+                yield message
+            except GeneratorExit:
+                # Robyn closes the generator on a native worker. Letting
+                # GeneratorExit escape can stop debugpy on a normal disconnect.
+                return
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, EventStream):
@@ -663,7 +668,8 @@ class EventStreamManager:
         )
         return (
             f'<div class="stream-controls">{pause}'
-            '<span id="streamStatus" role="status">Connecting</span> '
+            '<span id="streamStatus" role="status">Starting live page…</span> '
+            '<noscript>Enable JavaScript to see live updates.</noscript>'
             '<button type="button" id="reloadStream" hidden>Reload</button>'
             '</div>'
         )

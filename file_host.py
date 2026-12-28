@@ -109,6 +109,15 @@ def _root() -> Path:
     return Path("static").resolve(strict=True)
 
 
+def has_static_file(name: str) -> bool:
+    """Check homepage links against the same static root as the route."""
+    try:
+        path = _resolve(_root(), name)
+        return path is not None and path.is_file()
+    except (OSError, RuntimeError, ValueError):
+        return False
+
+
 def _serve(route: str):
     request = get_request_context()
     prefix = prepare_url("/" + route)

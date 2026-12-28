@@ -6,6 +6,7 @@ import json
 import runpy
 import sys
 from pathlib import Path
+from urllib.parse import urljoin
 
 import pytest
 from fastapi.testclient import TestClient
@@ -66,10 +67,8 @@ def test_update(tmp_path, monkeypatch, capsys):
     assert not deleted.exists()
     sources = ExampleSources(project)
     for group, version in [("Forms", "1.2.0.0"), ("Grids", "1.3.0.0")]:
-        sources.register("/demo", group, None)
-        assert f"/{version}/examples/{group}/endpoints.py" in sources.links(
-            "/demo"
-        )
+        links = sources.section_links(group)
+        assert f"/{version}/examples/{group}/endpoints.py" in links
     before = snapshot(project)
     monkeypatch.setattr(sys, "argv", args + ["--force", "--dry-run"])
     main()
@@ -131,12 +130,31 @@ def test_markdown_and_sources(tmp_path, monkeypatch):
     flapi.register_endpoint(
         "Layout", "Markdown Endpoint", handler, ep_description="Demo"
     )
+    flapi.register_endpoint(
+        "Layout", "Second", handler, ep_description="Second example"
+    )
+    flapi.register_api_endpoint("APIs", "mirror", lambda: {})
     _register_core_routes()
     client = TestClient(flapi.get_flapi().get_app())
+    guide_url = "/Demo/markdown/docs/README.md"
+    guide = client.get(guide_url)
+    link = "../../Layout/Markdown_Endpoint"
+    assert f'href="{link}"' in guide.text
+    report_url = urljoin(guide_url, link)
+    assert report_url == "/Demo/Layout/Markdown_Endpoint"
     index = client.get("/Demo/").text
+    assert "<h3>APIs" not in index
+    assert index.count("<h2>API Endpoints") == 1
+    assert index.count("/Demo/APIs/mirror") == 1
+    assert index.count("/blob/main/examples/APIs/endpoints.py") == 1
+    heading = index.split("<h3>Layout", 1)[1].split("</h3>", 1)[0]
+    assert "Second example" in index
+    assert index.count('target="GitHub"') == 4
+    assert 'rel="noopener' not in heading
+    assert 'rel="noreferrer' not in heading
     for theme in ["light", "dark", "system"]:
         client.cookies.set("flapi_theme", theme)
-        response = client.get("/Demo/Layout/Markdown_Endpoint")
+        response = client.get(report_url)
         assert response.status_code == 200
         body = response.text
         assert body.count('id="flapi-markdown-style"') == 1
@@ -147,7 +165,8 @@ def test_markdown_and_sources(tmp_path, monkeypatch):
         )
         for ref in ["main", "1.2.0.0"]:
             path = f"/blob/{ref}/examples/Layout/endpoints.py"
-            assert path in body and path in index
+            assert path not in body and path in heading
+            assert index.count(path) == 1
 
 
 @pytest.mark.parametrize(
@@ -161,16 +180,14 @@ def test_corrupt_manifest(tmp_path, bad, caplog):
         example.update_examples(project, force=True)
     sources = ExampleSources(project)
     assert "Skipping numbered" in caplog.text
-    sources.register("/grid", "Grids", None)
-    links = sources.links("/grid")
+    links = sources.section_links("Grids")
     assert "/main/examples/Grids/endpoints.py" in links
     assert links.count("href=") == 1
 
 
 def test_no_user_links(tmp_path):
     sources = ExampleSources(tmp_path)
-    sources.register("/custom", "Custom", None)
-    assert not sources.links("/custom")
+    assert not sources.section_links("Custom")
 
 
 def test_selective_force(tmp_path, monkeypatch, capsys):

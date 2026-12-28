@@ -109,7 +109,8 @@ exclude_directories = ["tests", "graphify-out", "conda-recipe"]
 include_files = [
     "*.md", "dev/*.md", "py.typed", "markdown.css", "stream_client.js", "grid_edit.js", "grid_shared.js",
     "grid_download.js", "grid_xlsx.js", "grid_settings.js", "grid_paged.js",
-    "examples/README.md", "examples/local.yaml", "deployment/Caddyfile",
+    "examples/ionbus_flapi.png", "examples/README.md", "examples/docs/*.md", "examples/local.yaml",
+    "deployment/Caddyfile",
     "deployment/nginx.conf", "deployment/Dockerfile", "deployment/compose.yaml",
     "deployment/flapi.service", "deployment/README.md",
     "examples/sampleData/*",

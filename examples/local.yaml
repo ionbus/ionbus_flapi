@@ -7,8 +7,8 @@ serve_markdown: true
 static_directory_listing: false
 use_proxy: false
 proxy_prefix: Example_Flapi
-title: "Example Flapi {app_name} Server"
+title: "Example Flapi Server"
 index_body: |
-  <h3>Welcome to the Example Flapi Server</h3>
-  <p>This is a FastAPI server that demonstrates how to create simple web apps
-  using the Flapi framework.</p>
+  <h2>Hello {username}!</h2>
+  <p>This example server runs on <strong>{backend}</strong>.
+  Try the grids, forms, charts and live dashboards below.</p>

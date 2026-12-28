@@ -10,8 +10,9 @@ run `python app.py config/local.yaml`. The example reads files from
 Single DataFrames use Parquet or CSV. The L2 dictionary of frames stays
 in `l2Frames.pkl.gz`. Only load trusted pickle files.
 
-New example projects include a [rendered Markdown guide](http://127.0.0.1:5080/Example_Flapi/markdown/docs/)
-and its [raw source](http://127.0.0.1:5080/Example_Flapi/static/docs/README.md).
+Choose **Explore the example server** on the homepage to open the
+[rendered Markdown guide](http://127.0.0.1:5080/Example_Flapi/markdown/docs/)
+or view its [raw source](http://127.0.0.1:5080/Example_Flapi/static/docs/README.md).
 Edit `static/docs/README.md` and refresh. Follow the relative link to
 `themes.md` to see an embedded image. To browse the static tree, set
 `static_directory_listing: true` in `config/local.yaml`, restart and visit
@@ -19,8 +20,10 @@ Edit `static/docs/README.md` and refresh. Follow the relative link to
 This is off by default. Updating an older example leaves its static files
 alone.
 
-The index shows the running Flapi version. Each numbered GitHub link shows
-the release that supplied that file. The **main** link follows development.
+The index shows the running Flapi version. Each section heading links to
+its `endpoints.py`. Each numbered GitHub link shows
+the release that supplied that file. Linked development projects use the
+nearest release tag on the current branch. **main** follows development.
 
 From this project directory, preview an upgrade after installing a newer Flapi.
 

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import inspect
 import json
 import logging
 import re
@@ -10,8 +9,7 @@ import subprocess
 from functools import lru_cache
 from html import escape
 from pathlib import Path
-from typing import Callable
-from urllib.parse import quote, unquote
+from urllib.parse import quote
 
 from ionbus_flapi import __version__
 from ionbus_flapi.link_examples import EXAMPLES
@@ -22,7 +20,7 @@ MANIFEST = ".flapi-examples.json"
 
 @lru_cache(maxsize=1)
 def get_flapi_tag() -> str | None:
-    """Return the installed release tag or the exact local checkout tag."""
+    """Return the installed release tag or the nearest reachable release tag."""
     if __version__ != "0.0.0":
         return __version__
     root = Path(__file__).resolve().parent
@@ -35,7 +33,7 @@ def get_flapi_tag() -> str | None:
                     "git",
                     "describe",
                     "--tags",
-                    "--exact-match",
+                    "--abbrev=0",
                     "--match",
                     "[0-9]*",
                 ],
@@ -98,28 +96,12 @@ class ExampleSources:
             )
         self.bundled = {
             module.relative_to(EXAMPLES).as_posix()
-            for module in EXAMPLES.glob("*/*.py")
+            for module in EXAMPLES.glob("*/endpoints.py")
         }
-        self.files: dict[str, str] = {}
 
-    def register(
-        self, address: str, group: str, func: Callable | None
-    ) -> None:
-        """Prefer the handler module, falling back to the registration file."""
-        filename = "endpoints.py"
-        if func is not None:
-            try:
-                path = Path(inspect.getsourcefile(inspect.unwrap(func)) or "")
-            except (TypeError, ValueError):
-                path = Path()
-            if path.parent.name == group and path.suffix == ".py":
-                filename = path.name
-        self.files[address.rstrip("/")] = f"{group}/{filename}"
-
-    def links(self, address: str) -> str:
-        path = self.files.get(unquote(address).rstrip("/"))
-        if not path:
-            return ""
+    def section_links(self, group: str) -> str:
+        """Link to the registration file once per homepage section."""
+        path = f"{group}/endpoints.py"
         tag = self.tag
         if self.versions is not None:
             if path not in self.versions:
@@ -130,9 +112,10 @@ class ExampleSources:
             refs.insert(0, tag)
         if not refs:
             return ""
+        # noopener and noreferrer would treat the named target as _blank.
         links = [
             f'<a href="{_REPO}/{ref}/examples/{quote(path)}" '
-            f'target="_blank" rel="noopener noreferrer">{ref}</a>'
+            f'target="GitHub" referrerpolicy="no-referrer">{ref}</a>'
             for ref in refs
         ]
         return "<small>GitHub · " + " · ".join(links) + "</small>"
@@ -141,7 +124,7 @@ class ExampleSources:
         version = __version__ if __version__ != "0.0.0" else "development"
         return (
             f"<p>Flapi {escape(version)} · "
-            "Open an example’s source on GitHub in a new tab. "
-            "The numbered link shows the original release. "
+            "Each section links to its endpoints.py on GitHub. "
+            "The numbered link opens the tagged release. "
             "<code>main</code> shows the latest code.</p>"
         )

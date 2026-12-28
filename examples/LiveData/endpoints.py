@@ -322,6 +322,7 @@ def live_prices_endpoint() -> FlapiPage:
     return FlapiPage(
         title="Live Prices",
         stream=(_esm, "prices"),
+        include_plotly=False,
         objects=[
             HtmlComponent(html="<h2>Live Stock Prices</h2>"),
             HtmlComponent(
@@ -435,6 +436,7 @@ def l2_book_endpoint() -> FlapiPage:
     return FlapiPage(
         title="L2 Order Book",
         stream=(_l2_esm, "btcusd"),
+        include_plotly=False,
         css=l2_css,
         objects=[
             HtmlComponent(html="<h2>BTCUSD Level 2 Order Book</h2>"),

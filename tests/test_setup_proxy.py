@@ -20,10 +20,15 @@ def test_prepare(tmp_path, monkeypatch):
     binary.write_bytes(b"example")
     config = tmp_path / "config"
     config.mkdir()
-    (config / "local.yaml").write_text("proxy_prefix: Demo\nport: 5280\n")
+    (config / "local.yaml").write_text(
+        "proxy_prefix: Demo\nport: 5280\ntitle: Demo on {backend}\n"
+        "index_body: Hello {username}!\n"
+    )
     setup_proxy.prepare(binary)
     setup = yaml.safe_load(setup_proxy.CONFIG.read_bytes())
     assert setup["proxy_prefix"] == "Demo"
+    assert setup["title"] == "Demo on {backend}"
+    assert setup["index_body"] == "Hello {username}!"
     assert setup["host"] == "127.0.0.1"
     assert setup["port"] == 5051
     configure_proxy(setup)

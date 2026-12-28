@@ -12,7 +12,6 @@ from ionbus_flapi.components.text import markdown_style
 from ionbus_flapi.config import get_config
 from ionbus_flapi.request import get_request_context
 from ionbus_flapi.routing import (
-    get_example_sources,
     get_url_dict,
     prepare_asset_url,
     prepare_url,
@@ -115,6 +114,37 @@ def _theme_toggle_button(theme: str) -> str:
                 title="Click to cycle: system -> light -> dark" />
         </div>
     </div>
+    """
+
+
+def _stream_startup(script: str, needs_grid: bool) -> str:
+    """Report setup failures that happen before the stream watchdog starts."""
+    grid_check = ""
+    if needs_grid:
+        grid_check = """
+            if (!window.jQuery) throw new Error("jQuery did not load");
+            if (!window.jQuery.jqx?.dataAdapter) {
+                throw new Error("jqWidgets did not load");
+            }
+        """
+    return f"""
+    <script>
+    document.addEventListener("DOMContentLoaded", function () {{
+        try {{
+            {grid_check}
+            {script}
+        }} catch (error) {{
+            console.error("Flapi live page failed to start", error);
+            document.getElementById("streamStatus").textContent =
+                "Could not start live updates: " + (error.message || error);
+            const pause = document.getElementById("pauseStream");
+            if (pause) pause.disabled = true;
+            const retry = document.getElementById("reloadStream");
+            retry.hidden = false;
+            retry.onclick = () => location.reload();
+        }}
+    }}, {{ once: true }});
+    </script>
     """
 
 
@@ -349,6 +379,8 @@ class FlapiPage:
         if not js_parts:
             return ""
         all_js = "\n".join(js_parts)
+        if self.stream:
+            return _stream_startup(all_js, self.jqx_headers)
         return f"""
         <script type="text/javascript">
             $(document).ready(function() {{
@@ -368,14 +400,9 @@ class FlapiPage:
         """Generate the full HTML page."""
         # Get theme from request context if available
         try:
-            request = get_request_context()
-            self._theme = request.theme
+            self._theme = get_request_context().theme
         except Exception:
             self._theme = "system"
-            request = None
-
-        sources = get_example_sources()
-        links = sources.links(request.base_path) if sources and request else ""
 
         # Prepare components (set page refs, collect requirements)
         self._prepare_components()
@@ -410,7 +437,6 @@ class FlapiPage:
     {self._get_refresh_script()}
     {self.stream[0].html() if self.stream else ""}
     {self._get_body()}
-    {f"<footer>{links}</footer>" if links else ""}
     {self._get_document_ready_js()}
     {_theme_toggle_button(self._theme) if self.theme_toggle else ""}
 </body>
