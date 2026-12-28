@@ -730,6 +730,40 @@ The theme toggle button cycles through themes when clicked. To add it:
 FlapiPage(title="My Page", objects=[...], theme_toggle=True)
 ```
 
+### Serving Markdown and browsing static files
+
+These independent YAML settings work with FastAPI, Flask and Robyn.
+The defaults are
+
+```yaml
+serve_markdown: true
+static_directory_listing: false
+```
+
+Flapi registers the routes at startup. No call to
+`register_markdown_endpoint()` is needed. Restart to change the settings.
+Prefix each URL below with the configured `proxy_prefix`, if any.
+
+| URL | Result |
+| --- | --- |
+| `/static/docs/README.md` | Original Markdown file |
+| `/markdown/docs/README.md` | Rendered document with theme controls |
+| `/markdown/docs/` | Rendered `README.md`, or 404 when absent |
+| `/markdown/docs/chart.png` | Same image as `/static/docs/chart.png` |
+| `/static/docs/` | Directory index only when listing is enabled |
+
+Keep documents and supporting files together under `static/`. For example,
+in `static/docs/README.md`, use `[Details](details.md)` and
+`![Chart](chart.png)`. Refresh after editing. The original
+`/markdown?filename=docs/README.md` URL redirects to the document.
+Setting `serve_markdown: false` disables both Markdown URL forms.
+
+Only render trusted documents. Markdown permits embedded HTML. Enabling
+directory listings exposes file and folder names throughout the static
+tree. Dot-prefixed entries are omitted from indexes. Anyone with access
+to a file URL can still request it when listing is off. Keep private files
+outside the static directory.
+
 ### Markdown
 
 `MarkdownComponent` follows the page theme. System mode responds to OS theme

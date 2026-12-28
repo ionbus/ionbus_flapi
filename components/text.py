@@ -46,12 +46,7 @@ def markdown_style(theme: str) -> str:
 # Regex patterns for markdown processing
 MD_LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
 HTTP_LIKE_RE = re.compile(r"^\w+://")
-SLASH_UNDER_RE = re.compile(r"[/_-]")
-DOT_MD_RE = re.compile(r"\.md$", re.IGNORECASE)
 DOT_MD_PLUS_RE = re.compile(r"\.md(\#.+)?$", re.IGNORECASE)
-
-# Cache for markdown objects
-MD_OBJ_DICT: dict[str, MarkdownComponent] = {}
 
 
 class MarkdownComponent(BaseComponent):
@@ -151,7 +146,6 @@ class MarkdownComponent(BaseComponent):
 
         # Is this a markdown file
         if DOT_MD_PLUS_RE.search(url):
-            # we want to call with the `markdown?filename` endpoint
             if self.prefix:
                 parts.pop(0)  # remove the prefix
             if parts:
@@ -160,7 +154,8 @@ class MarkdownComponent(BaseComponent):
                 parts.pop()
                 url_parts.pop(0)
             new_readme = "/".join(parts + url_parts)
-            new_url = f"markdown?filename={new_readme}"
+            base = f"/{self.prefix}" if self.prefix else ""
+            new_url = f"{base}/markdown/{new_readme}"
             return f"[{text}]({new_url})"
 
         while url_parts and parts and url_parts[0] == "..":
@@ -171,41 +166,16 @@ class MarkdownComponent(BaseComponent):
         return f"[{text}]({new_url})"
 
 
-def markdown_endpoint() -> "FlapiPage":
-    """Endpoint to serve markdown content.
-
-    Query parameters:
-    - filename: Path to the markdown file
-    - with_title: If present, show the title
-    """
-    from ionbus_flapi.page import FlapiPage
-    from ionbus_flapi.request import get_request_context
-
-    params = get_request_context().args
-    filename = params.get("filename")
-    if not filename:
-        raise RuntimeError("Markdown endpoint requires a 'filename' param.")
-
-    with_title = params.get("with_title")
-    title = SLASH_UNDER_RE.sub(" ", DOT_MD_RE.sub("", filename)).title()
-    component = MD_OBJ_DICT.get(
-        filename,
-        MarkdownComponent(filename=filename),
-    )
-    return FlapiPage(
-        f"{title} Markdown" if with_title else "",
-        [component],
-        theme_toggle=True,
-    )
-
-
 def register_markdown_endpoint() -> None:
-    """Registers the markdown endpoint at `/markdown`."""
-    from ionbus_flapi.routing import register_endpoint
+    """Register the default Markdown routes early if enabled."""
+    from ionbus_flapi.app import get_flapi
+    from ionbus_flapi.file_host import register_markdown
 
-    register_endpoint(
-        None,
-        "markdown",
-        markdown_endpoint,
-        show_in_dir=False,
-    )
+    register_markdown(get_flapi())
+
+
+def markdown_endpoint():
+    """Serve a file through the same handler as the automatic routes."""
+    from ionbus_flapi.file_host import markdown_endpoint as serve_document
+
+    return serve_document()

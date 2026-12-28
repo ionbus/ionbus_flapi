@@ -52,6 +52,21 @@ def create_example(
         )
 
         create_static_files(project)
+        docs = project / "static/docs"
+        docs.mkdir()
+        (docs / "README.md").write_text(
+            "# Markdown hosting\n\n"
+            "This page comes from `static/docs/README.md`. "
+            "Open the [theme guide](themes.md) to try a relative link.\n",
+            encoding="utf-8",
+        )
+        (docs / "themes.md").write_text(
+            "# Themes\n\n"
+            "![System theme](../assets/system-mode.svg)\n\n"
+            "Use the theme button to cycle through system, light and dark.\n\n"
+            "[Back to the guide](README.md)\n",
+            encoding="utf-8",
+        )
         project.rename(destination)
 
     if link:

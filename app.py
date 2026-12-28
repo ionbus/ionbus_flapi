@@ -12,7 +12,6 @@ from importlib import import_module
 from mimetypes import guess_type
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
-from urllib.parse import unquote
 
 import yaml
 
@@ -82,6 +81,7 @@ class FlapiApp:
         self.host = get_config("host")
         self.port = get_config("port")
         self.max_threads = get_config("max_threads")
+        self.file_routes: set[str] = set()
         self.use_proxy = get_config("use_proxy")
         self.proxy_prefix = get_config("proxy_prefix")
 
@@ -209,11 +209,12 @@ class FastAPIFlapiApp(FlapiApp):
         from fastapi.staticfiles import StaticFiles
 
         super().serve()
-        self.app.mount(
-            prepare_url("/static"),
-            StaticFiles(directory="static"),
-            name="static",
-        )
+        if "static" not in self.file_routes:
+            self.app.mount(
+                prepare_url("/static"),
+                StaticFiles(directory="static"),
+                name="static",
+            )
         uvicorn.run(self.app, host=self.host, port=int(self.port))
 
     @staticmethod
@@ -273,48 +274,17 @@ class RobynFlapiApp(FlapiApp):
         return self.app
 
     def _register_static(self) -> None:
-        from robyn import HttpMethod, Response  # noqa: PLC0415
+        from ionbus_flapi.file_host import register_static
 
-        prefix = prepare_url("/static")
-        root = Path("static").resolve()
-        if not get_config("_proxy_key"):
-            self.app.serve_directory(prefix, str(root))
+        if "static" in self.file_routes:
             return
-
-        # Robyn's native directory server runs outside our request wrapper.
-        def static_file():
-            request = get_request_context()
-            name = unquote(request.base_path[len(prefix) + 1 :])
-            if (
-                name.startswith("/")
-                or ".." in name.split("/")
-                or "\\" in name
-                or ":" in name
-            ):
-                return Response(404, {}, body="Not found")
-            try:
-                path = (root / name).resolve(strict=True)
-                if path.is_relative_to(root) and path.is_file():
-                    kind = (
-                        _STATIC_TYPES.get(path.suffix.lower())
-                        or guess_type(path.name)[0]
-                        or "application/octet-stream"
-                    )
-                    headers = {
-                        "Content-Type": kind,
-                        "X-Content-Type-Options": "nosniff",
-                    }
-                    body = (
-                        b"" if request.method == "HEAD" else path.read_bytes()
-                    )
-                    return Response(200, headers, body=body)
-            except (OSError, RuntimeError, ValueError):
-                pass
-            return Response(404, {}, body="Not found")
-
-        handler = wrap_robyn_func("static", static_file, self.executor)
-        for method in (HttpMethod.GET, HttpMethod.HEAD):
-            self.app.add_route(method, prefix + "/*path", handler)
+        if get_config("_proxy_key") or get_config("static_directory_listing"):
+            register_static(self)
+        else:
+            self.app.serve_directory(
+                prepare_url("/static"), str(Path("static").resolve()),
+                show_files_listing=False,
+            )
 
     def serve(self) -> None:
         import signal
@@ -368,6 +338,20 @@ class RobynFlapiApp(FlapiApp):
             if self.dash_pool is not None:
                 self.dash_pool.close()
             self.executor.shutdown(wait=False)
+
+
+def _robyn_file(path: Path):
+    """Send a validated file from either static or Markdown routes."""
+    from robyn import Response
+
+    kind = (
+        _STATIC_TYPES.get(path.suffix.lower())
+        or guess_type(path.name)[0]
+        or "application/octet-stream"
+    )
+    headers = {"Content-Type": kind, "X-Content-Type-Options": "nosniff"}
+    body = b"" if get_request_context().method == "HEAD" else path.read_bytes()
+    return Response(200, headers, body=body)
 
 
 def _not_found_handler(excp: Exception | None = None) -> str:
@@ -506,6 +490,11 @@ def _register_core_routes() -> None:
     if _flapi_app is None:
         return
 
+    from ionbus_flapi.file_host import register_markdown, register_static
+
+    register_markdown(_flapi_app)
+    if get_config("static_directory_listing"):
+        register_static(_flapi_app)
     index_address = prepare_url("/")
     register_endpoint_page(index_address, "index", _index_page)
 
@@ -566,6 +555,12 @@ def initialize(config: str | dict) -> None:
     configure_proxy(config_obj)
     config_obj.setdefault("proxy_prefix", None)
     config_obj.setdefault("show_shutdown", False)
+    for key, default in (
+        ("serve_markdown", True),
+        ("static_directory_listing", False),
+    ):
+        if not isinstance(config_obj.setdefault(key, default), bool):
+            raise InitializationError(f"{key} must be a YAML boolean")
     config_obj.setdefault("index_body", None)
 
     # Set title with app_name placeholder substitution
