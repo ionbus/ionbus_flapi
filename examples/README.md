@@ -19,10 +19,21 @@ From this project directory, preview an upgrade after installing a newer Flapi.
 python -m ionbus_flapi.setup_project . --update-examples --dry-run
 ```
 
-Remove `--dry-run` to apply. Keep `.flapi-examples.json` so Flapi can detect
-edits and deletions. Add `--force` to overwrite edits and restore missing
-example files, including this guide, the launcher and sample data.
-You can preview with both flags. Config and static files stay untouched.
+Remove `--dry-run` to apply. Every update requires `.flapi-examples.json`.
+The default preserves edits and deletions. Check imports if the updater
+warns about a partially updated group.
+
+To overwrite or restore **only** selected files or groups, name them after
+`--force`. For example, preview restoring the grid paging example with
+
+```bash
+python -m ionbus_flapi.setup_project . --update-examples --force Grids/paged.py --dry-run
+```
+
+Use `--force Grids` for the entire group. Bare `--force` overwrites all
+bundled examples, including this guide, the launcher and sample data.
+Config and static files stay untouched. Refreshed links in this guide use
+the current port and prefix in `config/local.yaml`.
 
 Setup copies the project offline. The browser uses CDNs by default.
 For local hosting run `python -m ionbus_flapi.download_javascript`

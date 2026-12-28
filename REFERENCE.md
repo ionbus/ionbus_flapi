@@ -1254,25 +1254,40 @@ python -m ionbus_flapi.setup_project my_demo --update-examples --dry-run
 python -m ionbus_flapi.setup_project my_demo --update-examples
 ```
 
-Keep `.flapi-examples.json` with the project. It stores each file’s source
-release and SHA-256 checksum. Text comparisons ignore CRLF versus LF.
-A normal update adds new files and replaces unchanged originals. It
-preserves edits, deletions, and local files that collide with new examples.
-Review skipped files for compatibility before restarting the server.
+Every update requires a valid `.flapi-examples.json`, including forced
+updates. It stores each file’s release and SHA-256 checksum. Text comparisons
+ignore CRLF versus LF. If the manifest is missing or damaged, restore it
+from backup or create a fresh copy with `--example`. The server can still
+run without numbered source links.
 
-**Force overwrites local edits and restores missing files.** This includes
-`app.py`, the example README, endpoint modules and sample data. Back up
-anything you want to keep. Preview the exact same operation first.
+A normal update adds new files and replaces unchanged originals. It
+preserves edits, deletions and local files that collide with new examples.
+If a group mixes preserved and updated Python files, check the imports
+before restarting. A helper may have changed its interface.
+
+**Force overwrites edits and restores missing files.** Back up anything
+you want to keep. Specify one or more project-relative files or groups to
+limit the entire update to those paths. Preview first, then remove
+`--dry-run` to apply.
+
+```bash
+python -m ionbus_flapi.setup_project my_demo --update-examples --force Grids/paged.py --dry-run
+python -m ionbus_flapi.setup_project my_demo --update-examples --force Grids Forms/endpoints.py --dry-run
+```
+
+With no paths, `--force` covers every bundled example file, including
+`app.py`, the README and sample data.
 
 ```bash
 python -m ionbus_flapi.setup_project my_demo --update-examples --force --dry-run
 python -m ionbus_flapi.setup_project my_demo --update-examples --force
 ```
 
-Neither mode deletes retired files or changes configuration, static assets
-or unrelated files. Linked development projects cannot be refreshed this way.
-Older copies without a manifest require a forced refresh to establish a
-baseline. To keep those edits, create a separate copy with `--example` instead.
+Updates skip identical files and leave retired files, configuration,
+static assets and unrelated files alone. Refreshed README links use the
+port and prefix in `config/local.yaml`. A read-only file that needs replacing
+blocks the update until you make it writable. Linked development projects
+cannot be refreshed this way.
 
 ### Link examples for development
 

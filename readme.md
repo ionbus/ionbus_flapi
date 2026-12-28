@@ -49,6 +49,10 @@ The project includes a writable copy of the code, sample data and
 pages, follow the [local Caddy setup](examples/README.md#local-caddy-and-two-users)
 and start the server with `config/local_proxy.yaml`.
 
+After upgrading Flapi, [preview updates to your examples](REFERENCE.md#update-a-copied-example-server)
+with `python -m ionbus_flapi.setup_project my_demo --update-examples --dry-run`
+from the parent directory.
+
 ### Start with an empty server
 
 ```bash

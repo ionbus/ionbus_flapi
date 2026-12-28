@@ -6,11 +6,16 @@ import hashlib
 import json
 import stat
 import tempfile
+from collections.abc import Sequence
 from pathlib import Path
 
 import yaml
 
-from ionbus_flapi.example_sources import MANIFEST, get_flapi_tag
+from ionbus_flapi.example_sources import (
+    MANIFEST,
+    get_flapi_tag,
+    read_manifest,
+)
 from ionbus_flapi.link_examples import EXAMPLES, ensure_links
 from ionbus_flapi.static_defaults import create_static_files
 
@@ -103,57 +108,65 @@ def _check_path(root: Path, name: str) -> None:
             raise ValueError(f"Expected a regular file: {path}")
 
 
+def _selection(files: dict[str, bytes], paths: Sequence[str]) -> set[str]:
+    """Only allow selections from the package, never arbitrary disk paths."""
+    if not paths:
+        return set(files)
+    selected = set()
+    for path in paths:
+        name = Path(path.replace("\\", "/")).as_posix()
+        matches = {
+            file
+            for file in files
+            if file == name or file.startswith(name + "/")
+        }
+        if not matches:
+            raise ValueError(f"Unknown example file or group: {path!r}")
+        selected.update(matches)
+    return selected
+
+
 def update_examples(
-    project: Path, *, dry_run: bool = False, force: bool = False
+    project: Path,
+    *,
+    dry_run: bool = False,
+    force: bool = False,
+    paths: Sequence[str] = (),
 ) -> None:
     """Refresh a copied example server, preserving local edits by default."""
     _check_path(project, MANIFEST)
-    marker = project / MANIFEST
-    if marker.exists():
-        record = json.loads(marker.read_bytes())
-        if not isinstance(record, dict) or not isinstance(
-            record.get("files"), dict
-        ):
-            raise ValueError(f"Invalid {MANIFEST}")
-        previous = record["files"]
-        if not all(
-            isinstance(item, dict) and "sha256" in item
-            for item in previous.values()
-        ):
-            raise ValueError(f"Invalid file entries in {MANIFEST}")
-        port = record.get("port", 5080)
-        prefix = record.get("prefix", "Example_Flapi")
-    else:
-        # Pre-manifest copies have no reliable baseline for detecting edits.
-        if not all(
-            (project / name).is_file()
-            for name in (
-                "app.py",
-                "config/local.yaml",
-                "Layout/endpoints.py",
-                "Grids/endpoints.py",
-            )
-        ):
-            raise ValueError("Expected an existing copied example server")
-        if not force:
-            raise ValueError(
-                f"No {MANIFEST}. Preview a full refresh with --force --dry-run "
-                "or create a fresh copy with --example."
-            )
-        config = yaml.safe_load((project / "config/local.yaml").read_bytes())
-        if not isinstance(config, dict):
-            raise ValueError("Invalid config/local.yaml")
-        port = config.get("port", 5080)
-        prefix = config.get("proxy_prefix") or ""
-        previous = {}
-    if not isinstance(prefix, str) or not isinstance(port, int):
+    record = read_manifest(project)
+    config_path = project / "config/local.yaml"
+    config = (
+        yaml.safe_load(config_path.read_bytes())
+        if config_path.exists()
+        else {}
+    )
+    if not isinstance(config, dict):
+        raise ValueError("Invalid config/local.yaml")
+    port = config.get("port", record.get("port"))
+    prefix = config.get("proxy_prefix", record.get("prefix"))
+    if prefix is None:
+        prefix = ""
+    if (
+        not isinstance(prefix, str)
+        or type(port) is not int
+        or not 1 <= port <= 65535
+    ):
         raise ValueError("Invalid example prefix or port")
     base_url = f"http://127.0.0.1:{port}/" + (f"{prefix}/" if prefix else "")
     files = _bundle(base_url, prefix)
     for name in files:
         _check_path(project, name)
     _apply(
-        project, files, previous, port, prefix, dry_run=dry_run, force=force
+        project,
+        files,
+        record["files"],
+        port,
+        prefix,
+        dry_run=dry_run,
+        force=force,
+        paths=paths,
     )
 
 
@@ -164,13 +177,70 @@ def _action(
         if old is None:
             return "NEW"
         return "RESTORE" if force else "DELETED"
-    if force:
-        return "OVERWRITE"
     if current == digest:
         return "UNCHANGED"
+    if force:
+        return "OVERWRITE"
     if old is None or current != old["sha256"]:
         return "MODIFIED"
     return "UPDATE"
+
+
+def _report(actions: dict[str, str]) -> None:
+    kept = {}
+    updated = set()
+    unchanged = 0
+    for name, action in actions.items():
+        if action == "UNCHANGED":
+            unchanged += 1
+            continue
+        group, _, filename = name.partition("/")
+        preserved = action in ("MODIFIED", "DELETED", "RETIRED", "SKIPPED")
+        if filename.endswith(".py"):
+            if preserved:
+                kept.setdefault(group, []).append(filename)
+            else:
+                updated.add(group)
+        if action != "SKIPPED":
+            note = " (preserved)" if preserved else ""
+            print(f"{action:10} {name}{note}")
+    print(f"{unchanged} unchanged files.")
+    for group in sorted(updated.intersection(kept)):
+        names = ", ".join(kept[group])
+        print(
+            f"WARNING: {group} mixes updated files with preserved {names}. "
+            "Check imports before restarting."
+        )
+
+
+def _publish(project: Path, changes: dict[str, bytes]) -> None:
+    """Stage all bytes before replacing files. Publish the manifest last."""
+    with tempfile.TemporaryDirectory(dir=project) as temp:
+        for name, data in changes.items():
+            staged = Path(temp) / name
+            staged.parent.mkdir(parents=True, exist_ok=True)
+            staged.write_bytes(data)
+        for name in changes:
+            target = project / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                (Path(temp) / name).replace(target)
+            except PermissionError as exc:
+                raise PermissionError(
+                    f"Cannot replace {target}. Check permissions and open files."
+                ) from exc
+
+
+def _check_writable(target: Path) -> None:
+    if not target.exists():
+        return
+    info = target.stat()
+    if (
+        not info.st_mode & 0o222
+        or getattr(info, "st_file_attributes", 0)
+        & stat.FILE_ATTRIBUTE_READONLY
+    ):
+        raise PermissionError(f"Cannot replace read-only file: {target}")
 
 
 def _apply(
@@ -183,50 +253,52 @@ def _apply(
     creating: bool = False,
     dry_run: bool = False,
     force: bool = False,
+    paths: Sequence[str] = (),
 ) -> None:
+    selected = _selection(files, paths)
     tag = get_flapi_tag()
     entries = previous.copy()
     changes = {}
+    actions = {}
     for name, data in files.items():
         target = project / name
-        old = previous.get(name)
         digest = _digest(name, data)
         current = (
             _digest(name, target.read_bytes()) if target.exists() else None
         )
-        action = _action(old, current, digest, force)
-        preserve = action in ("MODIFIED", "DELETED")
-        if not creating:
-            note = " (preserved)" if preserve else ""
-            print(f"{action:10} {name}{note}")
-        if preserve:
+        if name not in selected:
+            if current != digest:
+                actions[name] = "SKIPPED"
+            continue
+        action = _action(previous.get(name), current, digest, force)
+        actions[name] = action
+        if action in ("MODIFIED", "DELETED"):
             continue
         if action != "UNCHANGED":
             changes[name] = data
         entries[name] = {"sha256": digest, "version": tag}
-    for name in sorted(previous.keys() - files.keys()):
-        print(f"RETIRED    {name} (preserved)")
-    if dry_run:
-        print(f"{len(changes)} files to copy. No files changed.")
-        return
+    if not paths:
+        actions.update(
+            dict.fromkeys(sorted(previous.keys() - files.keys()), "RETIRED")
+        )
+    if not creating:
+        _report(actions)
+    count = len(changes)
     record = {
         "version": tag,
         "port": port,
         "prefix": prefix,
         "files": entries,
     }
-    changes[MANIFEST] = (
-        json.dumps(record, indent=2, sort_keys=True) + "\n"
-    ).encode()
-    # Stage all bytes before replacing files. Publish the manifest last.
-    with tempfile.TemporaryDirectory(dir=project) as temp:
-        for name, data in changes.items():
-            staged = Path(temp) / name
-            staged.parent.mkdir(parents=True, exist_ok=True)
-            staged.write_bytes(data)
-        for name in changes:
-            target = project / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            (Path(temp) / name).replace(target)
+    payload = (json.dumps(record, indent=2, sort_keys=True) + "\n").encode()
+    if creating or (project / MANIFEST).read_bytes() != payload:
+        changes[MANIFEST] = payload
+    for name in changes:
+        _check_writable(project / name)
+    if dry_run:
+        print(f"{count} files to copy. No files changed.")
+        return
+    if changes:
+        _publish(project, changes)
     if not creating:
-        print(f"Copied {len(changes) - 1} files.")
+        print(f"Copied {count} files.")

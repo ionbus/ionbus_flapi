@@ -468,11 +468,13 @@ Examples:
     )
     parser.add_argument(
         "--force",
-        action="store_true",
-        help="Overwrite edited examples and restore deleted examples",
+        nargs="*",
+        metavar="PATH",
+        action="extend",
+        help="Overwrite or restore selected files or groups (default: all)",
     )
     args = parser.parse_args()
-    if (args.force or args.dry_run) and not args.update_examples:
+    if (args.force is not None or args.dry_run) and not args.update_examples:
         parser.error("--force and --dry-run require --update-examples")
     if args.update_examples:
         if (
@@ -487,7 +489,8 @@ Examples:
         try:
             update_examples(
                 Path(args.project_name),
-                force=args.force,
+                force=args.force is not None,
+                paths=args.force or (),
                 dry_run=args.dry_run,
             )
         except (OSError, ValueError, yaml.YAMLError) as exc:
