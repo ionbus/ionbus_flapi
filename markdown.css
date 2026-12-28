@@ -1,0 +1,72 @@
+/* Keep document typography separate from the surrounding forms and grids. */
+.flapi-markdown {
+    --md-text: #1f2328;
+    --md-muted: #59636e;
+    --md-link: #0969da;
+    --md-line: #d1d9e0;
+    --md-soft: #f6f8fa;
+    --md-code: #818b981f;
+    --md-keyword: #cf222e;
+    --md-literal: #0550ae;
+    --md-name: #6639ba;
+    color: var(--md-text);
+    font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    max-width: 58rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    margin-block: 1em;
+}
+.flapi-markdown > :first-child { margin-top: 0; }
+.flapi-markdown > :last-child { margin-bottom: 0; }
+.flapi-markdown :is(h1,h2,h3,h4,h5,h6) {
+    margin: 1.5rem 0 1rem;
+    font-weight: 600;
+    line-height: 1.25;
+    scroll-margin-top: 1em;
+}
+.flapi-markdown :is(h1,h2) {
+    padding-bottom: .3em;
+    border-bottom: 1px solid var(--md-line);
+}
+.flapi-markdown h1 { font-size: 2em; }
+.flapi-markdown h2 { font-size: 1.5em; }
+.flapi-markdown h3 { font-size: 1.25em; }
+.flapi-markdown :is(p,ul,ol,blockquote,pre,table,details) { margin: 0 0 1rem; }
+.flapi-markdown :is(ul,ol) { padding-left: 2em; }
+.flapi-markdown li + li { margin-top: .25em; }
+.flapi-markdown li > :is(ul,ol) { margin-bottom: 0; }
+.flapi-markdown a, .flapi-markdown a:visited {
+    color: var(--md-link);
+    text-underline-offset: .15em;
+}
+.flapi-markdown img { max-width: 100%; height: auto; }
+.flapi-markdown blockquote {
+    border-left: .25em solid var(--md-line);
+    color: var(--md-muted);
+    padding: 0 1em;
+}
+.flapi-markdown hr { border: 0; border-top: 3px solid var(--md-line); margin: 1.5em 0; }
+.flapi-markdown code {
+    background: var(--md-code);
+    border-radius: 5px;
+    font-size: .88em;
+    padding: .2em .4em;
+}
+.flapi-markdown pre {
+    background: var(--md-soft);
+    padding: 1em;
+    font-size: .88em;
+    line-height: 1.5;
+    overflow: auto;
+    border-radius: 6px;
+    white-space: pre;
+}
+.flapi-markdown pre code { padding: 0; font-size: inherit; background: none; }
+.flapi-markdown .codehilite :is(.k,.kd,.kn,.kr,.o,.ow) { color: var(--md-keyword); }
+.flapi-markdown .codehilite :is(.s,.s1,.s2,.mi,.mf,.kc,.nb) { color: var(--md-literal); }
+.flapi-markdown .codehilite :is(.nf,.nc,.nd) { color: var(--md-name); }
+.flapi-markdown .codehilite :is(.c,.c1,.cm) { color: var(--md-muted); }
+.flapi-markdown table { display: block; overflow: auto; border-collapse: collapse; }
+.flapi-markdown :is(th,td) { border: 1px solid var(--md-line); padding: .4em .8em; }
+.flapi-markdown th { font-weight: 600; }
+.flapi-markdown tr:nth-child(even) { background: var(--md-soft); }

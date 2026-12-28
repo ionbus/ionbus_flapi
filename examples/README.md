@@ -10,6 +10,20 @@ run `python app.py config/local.yaml`. The example reads files from
 Single DataFrames use Parquet or CSV. The L2 dictionary of frames stays
 in `l2Frames.pkl.gz`. Only load trusted pickle files.
 
+The index shows the running Flapi version. Each numbered GitHub link shows
+the release that supplied that file. The **main** link follows development.
+
+From this project directory, preview an upgrade after installing a newer Flapi.
+
+```bash
+python -m ionbus_flapi.setup_project . --update-examples --dry-run
+```
+
+Remove `--dry-run` to apply. Keep `.flapi-examples.json` so Flapi can detect
+edits and deletions. Add `--force` to overwrite edits and restore missing
+example files, including this guide, the launcher and sample data.
+You can preview with both flags. Config and static files stay untouched.
+
 Setup copies the project offline. The browser uses CDNs by default.
 For local hosting run `python -m ionbus_flapi.download_javascript`
 inside `my_demo` and restart, or add `--local-assets` when creating it.
@@ -36,6 +50,7 @@ after starting the server. The paths below are relative to its URL prefix.
 | Pin a row label and column headers | `Grids/FreezePanes` | [freeze_panes_endpoint](Grids/endpoints.py) |
 | Highlight cells based on values | `Grids/ColorGrid` | [color_grid_endpoint](Grids/endpoints.py) |
 | Group positions by account or symbol | `Grids/PositionsGrid` | [positions_endpoint](Grids/endpoints.py) |
+| Render a report in light or dark mode | [Layout/Markdown_Endpoint](http://127.0.0.1:5080/Example_Flapi/Layout/Markdown_Endpoint) | [markdown_endpoint](Layout/endpoints.py) |
 | Open details from a grid click | `Layout/ClickHooks` | [clickhooks_endpoint](Layout/endpoints.py) |
 | Compare Plotly and Matplotlib | `Plots/Plots` | [plots_endpoint](Plots/endpoints.py) |
 | [Pause and replay three views](#live-portfolio-dashboard) | `LiveData/dashboard` | [Dashboard](LiveData/dashboard.py) |

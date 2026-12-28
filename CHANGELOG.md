@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Added
+
+- Copied examples track file versions and local edits. Refresh them with
+  `--update-examples`, preview with `--dry-run`, or overwrite with `--force`.
+- The example directory shows the Flapi version and links to release and
+  main branch source files.
+- Markdown components follow light, dark and system themes. The Layout
+  example includes a report and its Markdown source.
+
 ### Fixed
 
 - Verified identity now requires the configured proxy key. Robyn protects

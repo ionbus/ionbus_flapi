@@ -15,7 +15,7 @@ from pathlib import Path
 
 import yaml
 
-from ionbus_flapi.example_project import create_example
+from ionbus_flapi.example_project import create_example, update_examples
 from ionbus_flapi.static_defaults import create_static_files
 
 
@@ -406,7 +406,7 @@ def _install_assets(project: Path) -> None:
 def main() -> None:
     """Main entry point for the setup script."""
     parser = argparse.ArgumentParser(
-        description="Create a new Flapi project.",
+        description="Create a Flapi project or update copied examples.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
@@ -414,12 +414,13 @@ Examples:
   python -m ionbus_flapi.setup_project my_project --prefix MyApp --port 8080
   python -m ionbus_flapi.setup_project my_demo --example
   python -m ionbus_flapi.setup_project my_demo --example --local-assets
+  python -m ionbus_flapi.setup_project my_demo --update-examples --dry-run
   python -m ionbus_flapi.setup_project dev_demo --example --link
 """,
     )
     parser.add_argument(
         "project_name",
-        help="Name of the project directory to create",
+        help="Name of the project directory to create or update",
     )
     parser.add_argument(
         "--prefix",
@@ -430,7 +431,7 @@ Examples:
     parser.add_argument(
         "--port",
         type=int,
-        default=5080,
+        default=None,
         help="Port number for the server (default: 5080)",
     )
 
@@ -455,14 +456,50 @@ Examples:
         action="store_true",
         help="Link example groups and sampleData from a Flapi Git submodule",
     )
+    mode.add_argument(
+        "--update-examples",
+        action="store_true",
+        help="Refresh copied examples from the installed Flapi package",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Preview example updates without writing files",
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Overwrite edited examples and restore deleted examples",
+    )
     args = parser.parse_args()
+    if (args.force or args.dry_run) and not args.update_examples:
+        parser.error("--force and --dry-run require --update-examples")
+    if args.update_examples:
+        if (
+            args.link
+            or args.local_assets
+            or args.proxy_prefix is not None
+            or args.port is not None
+        ):
+            parser.error(
+                "Only --dry-run and --force apply to --update-examples"
+            )
+        try:
+            update_examples(
+                Path(args.project_name),
+                force=args.force,
+                dry_run=args.dry_run,
+            )
+        except (OSError, ValueError, yaml.YAMLError) as exc:
+            parser.exit(1, f"Could not update examples: {exc}\n")
+        return
     if args.link and not args.example:
         parser.error("--link requires --example")
     if args.example:
         try:
             create_example(
                 Path(args.project_name),
-                port=args.port,
+                port=5080 if args.port is None else args.port,
                 link=args.link,
                 prefix=args.proxy_prefix
                 if args.proxy_prefix is not None
@@ -483,7 +520,7 @@ Examples:
     setup_project(
         project_name=args.project_name,
         proxy_prefix=args.proxy_prefix,
-        port=args.port,
+        port=5080 if args.port is None else args.port,
         local_assets=args.local_assets,
         empty=args.empty,
     )

@@ -6,14 +6,25 @@ Main entry point for running the Example Flapi Server.
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
-from ionbus_flapi import get_flapi, initialize, register_endpoint_group, serve
+from ionbus_flapi import (
+    get_flapi,
+    initialize,
+    register_endpoint_group,
+    routing,
+    serve,
+)
+from ionbus_flapi.example_sources import ExampleSources
 
 
 # Endpoint imports need an initialized backend, including the Dash check.
 # ruff: noqa: PLC0415
 def register_examples() -> None:
     """Load the example groups after the server has been initialized."""
+    routing.ROUTING_PROVIDER.example_sources = ExampleSources(
+        Path(__file__).parent
+    )
     #################################
     # import endpoint modules here ##
     #################################

@@ -7,12 +7,17 @@ from __future__ import annotations
 
 from typing import Any
 
-from ionbus_utils.logging_utils import logger
-
 from ionbus_flapi.components.layout import component_factory
+from ionbus_flapi.components.text import markdown_style
 from ionbus_flapi.config import get_config
 from ionbus_flapi.request import get_request_context
-from ionbus_flapi.routing import get_url_dict, prepare_asset_url, prepare_url
+from ionbus_flapi.routing import (
+    get_example_sources,
+    get_url_dict,
+    prepare_asset_url,
+    prepare_url,
+)
+from ionbus_utils.logging_utils import logger
 
 # Default CSS classes for pages
 DEFAULT_CSS = {
@@ -148,6 +153,7 @@ class FlapiPage:
         self.include_plotly = include_plotly
         self.stream = stream  # (EventStreamManager, ticker) tuple
         self._theme = "system"
+        self.markdown_css = False
         self.jqx_headers = False  # Set by components that need JQX
 
     def add(self, obj: Any) -> None:
@@ -362,9 +368,14 @@ class FlapiPage:
         """Generate the full HTML page."""
         # Get theme from request context if available
         try:
-            self._theme = get_request_context().theme
+            request = get_request_context()
+            self._theme = request.theme
         except Exception:
             self._theme = "system"
+            request = None
+
+        sources = get_example_sources()
+        links = sources.links(request.base_path) if sources and request else ""
 
         # Prepare components (set page refs, collect requirements)
         self._prepare_components()
@@ -390,6 +401,7 @@ class FlapiPage:
     {base_css}
     {theme_css}
     {self._get_headers()}
+    {markdown_style(self._theme) if self.markdown_css else ""}
     {self._get_css()}
 </head>
 <body>
@@ -398,6 +410,7 @@ class FlapiPage:
     {self._get_refresh_script()}
     {self.stream[0].html() if self.stream else ""}
     {self._get_body()}
+    {f"<footer>{links}</footer>" if links else ""}
     {self._get_document_ready_js()}
     {_theme_toggle_button(self._theme) if self.theme_toggle else ""}
 </body>

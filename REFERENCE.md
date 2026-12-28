@@ -730,6 +730,27 @@ The theme toggle button cycles through themes when clicked. To add it:
 FlapiPage(title="My Page", objects=[...], theme_toggle=True)
 ```
 
+### Markdown
+
+`MarkdownComponent` follows the page theme. System mode responds to OS theme
+changes. GitHub-style headings, links, tables, quotes and code blocks are
+scoped to Markdown. Use trusted content since Markdown can include raw HTML.
+
+```python
+from ionbus_flapi import FlapiPage, MarkdownComponent
+
+def report():
+    return FlapiPage(
+        "Positions",
+        [MarkdownComponent(text="## Portfolio\n\n**Value** $31,900")],
+        theme_toggle=True,
+    )
+```
+
+Use `MarkdownComponent(filename="reports/positions.md")` for a document
+under `static/reports/`. Put relative images alongside the document.
+See [the complete example](examples/Layout/endpoints.py).
+
 ## Directory Structure
 
 Recommended project structure:
@@ -1216,8 +1237,42 @@ and install the latest versions in one command, use
 If the download fails, the project remains usable and you can retry the
 asset command separately. Git and Node.js are unnecessary.
 
-The example revision follows the installed package version. Use `--port 8080`
-or `--prefix Demo` to customize the local URL.
+Use `--port 8080` or `--prefix Demo` to customize the local URL.
+The example index displays the running Flapi version. Its GitHub links
+open the original source for each copied file and the current `main` branch.
+Local edits do not appear on GitHub. In Python, use `ionbus_flapi.__version__`
+for the installed version and `ionbus_flapi.get_flapi_tag()` for the release
+tag. An untagged source checkout returns `None` for the tag.
+
+### Update a copied example server
+
+Upgrading Flapi leaves existing copies alone. From the parent directory,
+preview changes using the installed package, then apply them offline.
+
+```bash
+python -m ionbus_flapi.setup_project my_demo --update-examples --dry-run
+python -m ionbus_flapi.setup_project my_demo --update-examples
+```
+
+Keep `.flapi-examples.json` with the project. It stores each file’s source
+release and SHA-256 checksum. Text comparisons ignore CRLF versus LF.
+A normal update adds new files and replaces unchanged originals. It
+preserves edits, deletions, and local files that collide with new examples.
+Review skipped files for compatibility before restarting the server.
+
+**Force overwrites local edits and restores missing files.** This includes
+`app.py`, the example README, endpoint modules and sample data. Back up
+anything you want to keep. Preview the exact same operation first.
+
+```bash
+python -m ionbus_flapi.setup_project my_demo --update-examples --force --dry-run
+python -m ionbus_flapi.setup_project my_demo --update-examples --force
+```
+
+Neither mode deletes retired files or changes configuration, static assets
+or unrelated files. Linked development projects cannot be refreshed this way.
+Older copies without a manifest require a forced refresh to establish a
+baseline. To keep those edits, create a separate copy with `--example` instead.
 
 ### Link examples for development
 

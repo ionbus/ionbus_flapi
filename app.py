@@ -33,6 +33,7 @@ from ionbus_flapi.response import (
 from ionbus_flapi.routing import (
     HTML_DOCS,
     URLreg,
+    get_example_sources,
     initialize_routing,
     prepare_url,
     register_endpoint_page,
@@ -445,6 +446,10 @@ def _index_page() -> str:
     <h1>{title}</h1>
 """
 
+    sources = get_example_sources()
+    if sources:
+        html += sources.introduction()
+
     # Add custom index body if configured
     index_body = get_config("index_body")
     if index_body:
@@ -470,7 +475,11 @@ def _index_page() -> str:
         for name, urlreg in endpoints.items():
             if urlreg.show_in_dir:
                 desc = urlreg.description or name
-                html += f'<li><a href="{urlreg.address}">{desc}</a></li>\n'
+                links = sources.links(urlreg.address) if sources else ""
+                html += f'<li><a href="{urlreg.address}">{desc}</a>'
+                if links:
+                    html += f" &nbsp; {links}"
+                html += "</li>\n"
         html += "</ul>\n"
 
     # List API endpoints if any

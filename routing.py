@@ -11,10 +11,6 @@ import urllib.parse
 from abc import abstractmethod
 from typing import TYPE_CHECKING, Any, Callable, ClassVar
 
-from ionbus_utils.exceptions import exception_to_string
-from ionbus_utils.logging_utils import logger
-from ionbus_utils.regex_utils import SPACE_RE
-
 from ionbus_flapi.config import get_config
 from ionbus_flapi.errors import InitializationError
 from ionbus_flapi.response import (
@@ -22,11 +18,15 @@ from ionbus_flapi.response import (
     wrap_flask_func,
     wrap_robyn_func,
 )
+from ionbus_utils.exceptions import exception_to_string
+from ionbus_utils.logging_utils import logger
+from ionbus_utils.regex_utils import SPACE_RE
 
 if TYPE_CHECKING:
     from dash import Dash
 
     from ionbus_flapi.app import FlapiApp
+    from ionbus_flapi.example_sources import ExampleSources
 
 # Module-level state
 ROUTING_PROVIDER: RoutingProvider
@@ -177,6 +177,7 @@ class RoutingProvider:
 
     def __init__(self):
         self.url_dict = {}
+        self.example_sources: ExampleSources | None = None
 
     @abstractmethod
     def register_endpoint_page(
@@ -213,6 +214,7 @@ class RoutingProvider:
             show_in_dir,
             show_in_dropdown,
             use_trailing_slash,
+            handler=func,
         )
         self.register_endpoint_page(
             address, name or "", func, *args, **kwargs
@@ -240,6 +242,8 @@ class RoutingProvider:
         show_in_dir: bool = True,
         show_in_dropdown: bool | None = None,
         use_trailing_slash: bool = False,
+        *,
+        handler: Callable | None = None,
     ) -> str:
         """Register URL and create URLreg entry."""
         local_name = name = name.strip("/")
@@ -269,6 +273,8 @@ class RoutingProvider:
             ep_description,
             show_in_dir=show_in_dir,
         )
+        if self.example_sources and group and show_in_dir:
+            self.example_sources.register(address, group, handler)
         logger.info(f"Registered endpoint at '{address}'")
         return address
 
@@ -362,6 +368,7 @@ class RobynRoutingProvider(RoutingProvider):
     ) -> Dash:
         try:
             from dash import Dash
+
             from ionbus_flapi.robyn_dash import DashPool
         except ImportError as exc:
             raise InitializationError.dependency("robyn,dash", exc) from exc
@@ -678,6 +685,11 @@ def register_dash_endpoint(
         external_stylesheets=external_stylesheets,
         **kwargs,
     )
+
+
+def get_example_sources() -> ExampleSources | None:
+    """Return source metadata only for example servers."""
+    return getattr(globals().get("ROUTING_PROVIDER"), "example_sources", None)
 
 
 def get_url_dict() -> dict:

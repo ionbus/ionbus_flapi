@@ -10,6 +10,7 @@ try:
 except ImportError:
     __version__ = "0.0.0"
 
+from ionbus_flapi.example_sources import get_flapi_tag
 from ionbus_flapi.app import (
     FlapiApp,
     get_flapi,
@@ -97,6 +98,7 @@ from ionbus_flapi.components import (
 
 __all__ = [
     "__version__",
+    "get_flapi_tag",
     # app
     "FlapiApp",
     "get_flapi",

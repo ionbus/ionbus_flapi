@@ -120,6 +120,7 @@ def test_build_includes_examples():
         "REFERENCE.md",
         "stream_client.js",
         "grid_edit.js",
+        "markdown.css",
         "grid_shared.js",
         "examples/Grids/collaborative.py",
         "setup_deployment.py",

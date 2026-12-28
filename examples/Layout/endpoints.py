@@ -530,28 +530,47 @@ def click_target_endpoint() -> FlapiPage:
 
 def markdown_endpoint() -> FlapiPage:
     """Example showing a Markdown component."""
-    text = """# Hello World
+    text = """## Reading a position report
 
-This is a simple Markdown example that has *italic* and **bold** text.
+A **position** is the number of shares held in an account. Multiply
+`Quantity` by `Price` to calculate its *market value*.
 
-- Item 1
-- Item 2
-- Item 3
+| Symbol | Quantity | Price | Market value |
+| :----- | -------: | ----: | -----------: |
+| AAPL   |      100 |  $185 |      $18,500 |
+| MSFT   |       25 |  $410 |      $10,250 |
+| IBM    |       15 |  $210 |       $3,150 |
 
-``` { .python }
-def hello_world():
-    print("Hello, world!")
+> These are sample prices. The total market value is **$31,900**.
+
+### Calculate the total
+
+```python
+def market_value(positions):
+    return sum(quantity * price for quantity, price in positions)
+
+positions = [(100, 185), (25, 410), (15, 210)]
+assert market_value(positions) == 31900
 ```
 
-"""
+### Try it yourself
 
+1. Use the theme button to switch between **system**, **light** and **dark**.
+2. Expand the Markdown source below to see how the table is aligned.
+3. Open the [Markdown guide](https://www.markdownguide.org/basic-syntax/)
+   for more examples.
+"""
     return FlapiPage(
-        title="Markdown Endpoint",
+        title="Markdown example",
         objects=[
-            HtmlComponent(
-                html="This endpoint is an example of using a Markdown component."
-            ),
             MarkdownComponent(text=text),
-            HtmlComponent(html=f"<p> Is created from:<pre>\n\n{text}</pre>"),
+            HtmlComponent(
+                '<details class="flapi-markdown">'
+                "<summary>View Markdown source</summary>"
+                f"<pre><code>{html.escape(text)}</code></pre></details>"
+            ),
         ],
+        theme_toggle=True,
+        include_plotly=False,
+        include_jquery=False,
     )

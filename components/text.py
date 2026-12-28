@@ -17,6 +17,32 @@ from ionbus_flapi.config import get_config
 if TYPE_CHECKING:
     from ionbus_flapi.page import FlapiPage
 
+_CSS = (Path(__file__).parents[1] / "markdown.css").read_text(encoding="utf-8")
+_DARK = """
+.flapi-markdown {
+    --md-text: #e6edf3;
+    --md-muted: #a0acba;
+    --md-link: #79c0ff;
+    --md-line: #3d444d;
+    --md-soft: #1c222b;
+    --md-code: #656c7633;
+    --md-keyword: #ff7b72;
+    --md-literal: #a5d6ff;
+    --md-name: #d2a8ff;
+}
+"""
+
+
+def markdown_style(theme: str) -> str:
+    """Follow the page theme, including live OS changes in system mode."""
+    dark = ""
+    if theme == "dark":
+        dark = _DARK
+    elif theme == "system":
+        dark = "@media (prefers-color-scheme: dark) {" + _DARK + "}"
+    return f'<style id="flapi-markdown-style">{_CSS}{dark}</style>'
+
+
 # Regex patterns for markdown processing
 MD_LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
 HTTP_LIKE_RE = re.compile(r"^\w+://")
@@ -94,9 +120,7 @@ class MarkdownComponent(BaseComponent):
         """Set page requirements for markdown rendering."""
         if self.page is None:
             return
-        # Enable codehilite CSS if page supports it
-        if hasattr(self.page, "codehilite_css"):
-            self.page.codehilite_css = True
+        self.page.markdown_css = True
 
     def get_html(self) -> str:
         """Return HTML for the Markdown component."""
@@ -104,10 +128,12 @@ class MarkdownComponent(BaseComponent):
             raise RuntimeError(
                 "text must be set for MarkdownComponent"
             )
-        return md.markdown(
+        rendered = md.markdown(
             self.text,
             extensions=["fenced_code", "tables", "codehilite", "toc"],
         )
+
+        return f'<div class="flapi-markdown">{rendered}</div>'
 
     def cleanup_markdown(self, match: re.Match) -> str:
         """Process markdown links for proper URL handling."""
@@ -169,6 +195,7 @@ def markdown_endpoint() -> "FlapiPage":
     return FlapiPage(
         f"{title} Markdown" if with_title else "",
         [component],
+        theme_toggle=True,
     )
 
 
