@@ -48,6 +48,7 @@ function watchStream(source, apply, options) {
     let head = 0;
     let received = 0;
     let generation = options.generation;
+    let awaitingSnapshot = options.snapshotFeed;
     let lastContact = Date.now();
     let connection = "Connecting";
     let disconnectedAt = null;
@@ -68,6 +69,7 @@ function watchStream(source, apply, options) {
     function show() {
         const count = pending.length - head;
         const parts = [connection];
+        if (!stopped && awaitingSnapshot) parts.push("Waiting for snapshot");
         const warning = uncertain || missedUpdate;
         if (!stopped) {
             if (warning) parts.push("Updates may be missing");
@@ -170,17 +172,19 @@ function watchStream(source, apply, options) {
             freeze("Invalid stream ID");
             return false;
         }
-        if (!generation) generation = id[1];
-        if (generation !== id[1]) {
-            freeze("Stream restarted");
-            return false;
-        }
         const seq = Number(id[2]);
-        if (!heartbeat && seq <= received) return false;
-        if (seq !== received + (heartbeat ? 0 : 1)) {
-            freeze("Missing stream update");
-            return false;
+        const restarted = generation && generation !== id[1];
+        if (!restarted && !heartbeat && seq <= received) return false;
+        if (restarted || seq !== received + (heartbeat ? 0 : 1)) {
+            if (!options.snapshotFeed) {
+                freeze(restarted ? "Stream restarted" : "Missing stream update");
+                return false;
+            }
+            // A heartbeat cannot repair the display. Keep already buffered
+            // snapshots in order and wait for a complete replacement.
+            awaitingSnapshot = true;
         }
+        generation = id[1];
         const now = Date.now();
         if (strict && expired(now)) {
             freeze("Reconnect timed out");
@@ -314,6 +318,7 @@ function watchStream(source, apply, options) {
             freeze("Queue limit reached", false);
             return;
         }
+        awaitingSnapshot = false;
         pending.push(event.data);
         if (paused || busy || pending.length - head > 1) show();
         else drain();

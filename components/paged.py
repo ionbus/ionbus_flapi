@@ -20,6 +20,8 @@ _CLIENT = (Path(__file__).parents[1] / "grid_paged.js").read_text(
 class PagedFrameComponent(FrameComponent):
     """Supply a typed schema and a page endpoint returning rows and total."""
 
+    server_paged = True
+
     def __init__(
         self,
         frame: pd.DataFrame,

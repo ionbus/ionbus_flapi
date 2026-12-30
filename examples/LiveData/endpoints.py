@@ -268,6 +268,8 @@ def initialize() -> None:
     _l2_esm = EventStreamManager(
         "L2Book",
         modes=EventStreamTypes.GRID | EventStreamTypes.DIV,
+        # Each tick replaces the book. A hidden grid needs no backlog.
+        snapshot_feed=True,
         subscribe_func=_on_subscribe,
         unsubscribe_func=_on_unsubscribe,
         include_pause=True,
@@ -371,7 +373,9 @@ def _l2_data_generation_thread() -> None:
             "Html": f"Last Updated: {now.strftime('%H:%M:%S.%f')[:-5]}",
         }
 
-        _l2_esm.broadcast_event("btcusd", [grid_msg, ts_msg])
+        _l2_esm.broadcast_event(
+            "btcusd", {"MessageType": "batch", "Messages": [grid_msg, ts_msg]}
+        )
         time.sleep(0.1)  # 100ms updates
 
 

@@ -218,3 +218,15 @@ under x64 emulation. WSL 2 offers a separate ARM64 Linux option.
 
 To run the example server tests from its root with the in-checkout Pixi
 setup, use `pixi run --manifest-path ionbus_flapi/dev/pixi.toml python -m pytest`.
+
+### Refresh the package graph before a release
+
+From the repository root, run `python dev/refresh_graph.py` in a
+development environment with Python 3.11+, ionbus-build and Graphify
+(tested with graphifyy 0.9.130). Review the changes under `graphify-out/`
+alongside the source and documentation changes before tagging.
+
+The script uses local parsers for the Python, JavaScript and Markdown
+files selected for installation. It makes no model calls. The package
+includes the JSON graph, Markdown report and HTML viewer. End users
+can read these files without installing Graphify.

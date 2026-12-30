@@ -18,7 +18,7 @@ pytestmark = pytest.mark.skipif(
 
 def run_client(checks, *, setup="", **options):
     manager = EventStreamManager(
-        "test", modes=sum(EventStreamTypes), **options
+        "test", modes=options.pop("modes", sum(EventStreamTypes)), **options
     )
     harness = """
 const assert = require("assert").strict;
@@ -66,7 +66,12 @@ const Plotly = {
 window.dataTable = [];
 let $ = () => ({
     on() {},
-    jqxGrid() { seen.push(dataTable[0]?.id || "deleted"); },
+    jqxGrid(method) {
+        if (method === "selectionmode") return "singlerow";
+        if (method === "getselectedrowindexes") return [];
+        if (method === "scrollposition") return {top:0, left:0};
+        if (method === "updatebounddata") seen.push(dataTable[0]?.id || "deleted");
+    },
     jqxTreeGrid(method, key, field, value) {
         if (method === "getRow") return {};
         seen.push(value);
@@ -721,4 +726,50 @@ assert.ok(reloaded);
             + checks,
         ],
         check=True,
+    )
+
+
+def test_snapshot_recovery_and_pause():
+    run_client(
+        """
+const book = (id, ...rows) => send({MessageType:"grid", GridName:"Table",
+    UpdateId:"id", Rows:rows.map(id => ({id}))}, id);
+const original = dataTable;
+book("abc:1", 1, 2);
+toggleStream();
+book("abc:4", 2);
+eventSource.onerror();
+eventSource.heartbeat({lastEventId:"new:0"});
+assert.match(status(), /Waiting for snapshot/);
+book("new:1", 3);
+book("new:1", 3);
+assert.deepEqual(seen, [1]);
+toggleStream();
+flush();
+assert.equal(original, dataTable);
+assert.deepEqual(dataTable, [{id:3}]);
+assert.deepEqual(seen, [1,2,3]);
+book("new:2");
+assert.deepEqual(dataTable, []);
+assert.ok(!eventSource.closed);
+""",
+        snapshot_feed=True,
+        modes=EventStreamTypes.GRID,
+    )
+
+
+@pytest.mark.parametrize("snapshot", [False, True])
+def test_server_paged_grid_rejects_stream_updates(snapshot):
+    run_client(
+        """
+elements.gridTable = {flapiPaged:true};
+dataTable.push({id:1});
+send({MessageType:"grid", GridName:"Table", UpdateId:"id", Rows:[{id:2}]});
+assert.deepEqual(dataTable, [{id:1}]);
+assert.match(status(), /Updates may be missing/);
+number(3);
+assert.deepEqual(seen, [3]);
+""",
+        snapshot_feed=snapshot,
+        modes=EventStreamTypes.GRID | EventStreamTypes.DIV,
     )

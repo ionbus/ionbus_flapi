@@ -9,13 +9,14 @@ from __future__ import annotations
 import json
 import math
 import queue
+import re
 import threading
 import time
 from collections.abc import Generator, Iterable
 from enum import IntEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 from uuid import uuid4
 
 from ionbus_utils.logging_utils import logger
@@ -62,9 +63,59 @@ class EventStreamTypes(IntEnum):
 
 
 _UPDATE_FUNCTIONS = {
-    EventStreamTypes.GRID: """        function update_grid(msg) {
+    EventStreamTypes.GRID: """
+        function replaceGridRows(grid, data, rows, key) {
+            if (!Array.isArray(rows)) throw Error("Invalid grid snapshot");
+            const jqx = (...args) => grid.jqxGrid(...args);
+            const paging = jqx("pageable") && jqx("getpaginginformation");
+            const scroll = jqx("scrollposition");
+            const cells = jqx("selectionmode").includes("cell");
+            const selected = cells ? jqx("getselectedcells") :
+                jqx("getselectedrowindexes").map(rowindex => ({rowindex}));
+            const saved = selected.map(({rowindex, datafield}) =>
+                ({id: data[rowindex]?.[key], field: datafield}));
+
+            // Preserve the adapter's array identity. A plain rebind clears
+            // filters and sorting. "filter" alone loses the actual sort order.
+            if (saved.length) jqx("clearselection", false, false);
+            data.length = 0;
+            for (const row of rows) data.push(row);
+            jqx("updatebounddata", "sort");
+
+            if (saved.length) {
+                const indices = new Map();
+                rows.forEach((row, i) => {
+                    const id = row[key];
+                    if (id != null) indices.set(id, indices.has(id) ? null : i);
+                });
+                const keep = saved.filter(({id}) => indices.get(id) != null);
+                if (cells) {
+                    for (const {id, field} of keep) jqx("selectcell", indices.get(id), field);
+                } else {
+                    // selectrow asynchronously scrolls to the bound index.
+                    jqx({selectedrowindexes: keep.map(({id}) => indices.get(id))});
+                }
+            }
+            if (paging) {
+                const current = jqx("getpaginginformation");
+                const page = Math.min(paging.pagenum, current.pagescount - 1);
+                if (page >= 0 && page !== current.pagenum) jqx("gotopage", page);
+            }
+            const now = jqx("scrollposition");
+            if (now.top !== scroll.top || now.left !== scroll.left) {
+                jqx("scrolloffset", scroll.top, scroll.left);
+            }
+        }
+
+        function update_grid(msg) {
             let { GridName, UpdateId, Rows } = msg;
             let dataArr = window["data" + GridName];
+            if (document.getElementById("grid" + GridName)?.flapiPaged) {
+                throw Error("Cannot stream to server-paged grid " + GridName);
+            }
+            if (streamOptions.snapshotFeed) {
+                return replaceGridRows($("#grid"+GridName), dataArr, Rows, UpdateId);
+            }
             for (let i = 0; i < Rows.length; i++) {
                 let row = Rows[i];
                 let doDelete = row.IsEmpty === 'DELETE';
@@ -91,7 +142,7 @@ _UPDATE_FUNCTIONS = {
 """,
     EventStreamTypes.TREE_GRID: """        function update_tree_grid(msg) {
             const tree = $("#grid" + msg.GridName);
-            if (msg.Snapshot === true) {
+            if (streamOptions.snapshotFeed || msg.Snapshot === true) {
                 const apply = tree.data("flapiSnapshot");
                 if (typeof apply !== "function") {
                     throw Error("Unknown tree grid: " + msg.GridName);
@@ -355,6 +406,7 @@ class EventStreamManager:
         stale_after: float = 10,
         reconnect_grace: float | None = None,
         max_pending: int = 10000,
+        snapshot_feed: bool = False,
     ):
         """Create an EventStreamManager.
 
@@ -370,6 +422,9 @@ class EventStreamManager:
                 disconnect. Defaults to stale_after for verified pages and
                 zero otherwise. Set zero for immediate policy enforcement.
             max_pending: Limit on queued browser updates during pause/replay.
+            snapshot_feed: Each event replaces the complete display.
+                Subscribe on connection and recover on the next snapshot
+                after gaps. Leave false for deltas and append-only plots.
         """
         if on_disconnect not in ("continue", "freeze", "reload"):
             raise ValueError("on_disconnect must be continue, freeze or reload")
@@ -385,6 +440,11 @@ class EventStreamManager:
         self.on_disconnect = on_disconnect
         self.stale_after = stale_after
         self.max_pending = max_pending
+        if snapshot_feed and modes & (
+            EventStreamTypes.LINE_PLOT | EventStreamTypes.OHLC_PLOT
+        ):
+            raise ValueError("Append-only plots cannot use snapshot_feed")
+        self.snapshot_feed = snapshot_feed
         self.name = name
         self.subscribe_func = subscribe_func
         self.unsubscribe_func = unsubscribe_func
@@ -423,6 +483,8 @@ class EventStreamManager:
                 self._flask_stream_func,
             )
         else:
+            from fastapi import Header  # noqa: PLC0415 - optional backend
+
             # FastAPI - use explicit query parameters
             esm_ref = self  # Capture reference for closure
 
@@ -430,9 +492,10 @@ class EventStreamManager:
             def stream_endpoint(
                 id: str | None = None,
                 tickers: str | None = None,
+                last_event_id: str | None = Header(default=None),
             ):
                 return esm_ref._get_streaming_response(
-                    id, tickers, use_fastapi=True
+                    id, tickers, use_fastapi=True, last_event_id=last_event_id
                 )
 
         threading.Thread(target=self._expire_idle_streams, daemon=True).start()
@@ -442,10 +505,23 @@ class EventStreamManager:
         )
 
     def _find_stream(
-        self, unique_id: str | None, tickers: str | None
+        self,
+        unique_id: str | None,
+        tickers: str | None,
+        last_event_id: str | None = None,
     ) -> EventStream | None:
+        # EventSource reconnects to the original ticker-only URL. Resume
+        # only a live subscription for the same ordered list of tickers.
+        if self.snapshot_feed:
+            match = re.fullmatch(r"([0-9a-f]{32}):[0-9]+", last_event_id or "")
+            if not unique_id and match:
+                unique_id = match[1]
         with self._lock:
             stream = self.streams.get(unique_id) if unique_id else None
+            if stream and self.snapshot_feed and (
+                stream.is_dead or stream.subscriptions != (tickers or "").split(",")
+            ):
+                stream = None
         if stream is None and tickers:
             new_id = self.create_stream(tickers.split(","))
             with self._lock:
@@ -458,8 +534,12 @@ class EventStreamManager:
         from ionbus_flapi.request import get_request_context
         from ionbus_flapi.response import EventStreamResponse
 
-        args = get_request_context().args
-        stream = self._find_stream(args.get("id"), args.get("tickers"))
+        request = get_request_context()
+        stream = self._find_stream(
+            request.args.get("id"),
+            request.args.get("tickers"),
+            request.headers.get("last-event-id"),
+        )
         if stream is None:
             return Response(404, {}, body="Stream not found")
         return EventStreamResponse(stream.stream())
@@ -490,7 +570,9 @@ class EventStreamManager:
         unique_id = request.args.get("id")
         tickers_param = request.args.get("tickers")
         return self._get_streaming_response(
-            unique_id, tickers_param, use_fastapi=False
+            unique_id,
+            tickers_param,
+            last_event_id=request.headers.get("Last-Event-ID"),
         )
 
     def _get_streaming_response(
@@ -498,9 +580,12 @@ class EventStreamManager:
         unique_id: str | None,
         tickers_param: str | None,
         use_fastapi: bool = False,
+        last_event_id: str | None = None,
     ):
         """Get streaming response for Flask or FastAPI."""
-        event_stream = self._find_stream(unique_id, tickers_param)
+        event_stream = self._find_stream(
+            unique_id, tickers_param, last_event_id
+        )
         if event_stream is None:
             if use_fastapi:
                 from fastapi.responses import PlainTextResponse
@@ -541,11 +626,20 @@ class EventStreamManager:
             )
 
     def get_stream_address(self, tickers: str | list[str]) -> str:
-        """Create a stream for given tickers and return the stream address."""
+        """Reserve a stream at render time unless sending fresh snapshots."""
         from ionbus_flapi.routing import prepare_url
 
         if isinstance(tickers, str):
             tickers = [tickers]
+        if self.snapshot_feed:
+            if not tickers or not all(tickers):
+                raise ValueError("snapshot_feed requires a ticker")
+            if any("," in ticker for ticker in tickers):
+                raise ValueError("Ticker names cannot contain commas")
+            # All three backends create a subscription for a ticker-only
+            # URL. The client learns its generation from the first SSE ID.
+            query = urlencode({"tickers": ",".join(tickers)})
+            return prepare_url(f"/_{self.name}_streaming?{query}")
         unique_id = self.create_stream(tickers)
         ticker_param = ",".join(tickers)
         return prepare_url(
@@ -637,6 +731,7 @@ class EventStreamManager:
         """
         query = parse_qs(urlsplit(stream_address).query)
         options = {
+            "snapshotFeed": self.snapshot_feed,
             "generation": query.get("id", [None])[0],
             "policy": self.on_disconnect,
             "timeout": self.stale_after * 1000,
@@ -649,6 +744,7 @@ class EventStreamManager:
         address = json.dumps(stream_address).replace("<", r"\u003c")
         settings = json.dumps(options).replace("<", r"\u003c")
         return f"""
+            const streamOptions = {settings};
             const eventSource = new EventSource({address});
             function applyMessage(msg, warn) {{
                 {EventStreamTypes.message_type_lines(self.modes)}
@@ -656,7 +752,7 @@ class EventStreamManager:
             }}
             {EventStreamTypes.update_functions(self.modes)}
             {_STREAM_CLIENT}
-            watchStream(eventSource, applyMessage, {settings});
+            watchStream(eventSource, applyMessage, streamOptions);
         """
 
     def html(self) -> str:

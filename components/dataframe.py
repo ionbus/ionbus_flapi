@@ -360,6 +360,7 @@ class FrameComponent(BaseComponent):
     """JQX Grid component for displaying pandas DataFrames."""
 
     class_name: ClassVar[str] = "FrameComponent"
+    server_paged: ClassVar[bool] = False
     default_treegrid_parent: ClassVar[str] = "tg_parent"
     default_treegrid_key: ClassVar[str] = "tg_key"
 
@@ -547,7 +548,9 @@ class FrameComponent(BaseComponent):
             )
 
     def get_html(self) -> str:
-        grid = f'<div id="grid{self.name}"></div>'
+        # jqWidgets tests both offsets before creating columns. An empty
+        # auto-height host otherwise has no height to observe before binding.
+        grid = f'<div id="grid{self.name}" style="min-height:1px"></div>'
         if not self.save_endpoint:
             return grid
         buttons = (
@@ -613,6 +616,14 @@ class FrameComponent(BaseComponent):
         """Generate JavaScript for the JQX grid."""
         verification_js = ""
         if self.verify_key is not None:
+            if (
+                self.page
+                and self.page.stream
+                and self.page.stream[0].snapshot_feed
+            ):
+                raise ValueError(
+                    "Verified and collaborative grids require incremental feeds"
+                )
             data = frame_records(self.frame)
             snapshot = {
                 "GridName": self.name,

@@ -76,4 +76,4 @@ or backend in `config/local.yaml`.
 - [Shared grid editing](examples/README.md#shared-positions)
 - [Deploy with Caddy or Nginx](deployment/README.md)
 - [Framework reference](REFERENCE.md)
-- [Development roadmap](ROADMAP.md)
+- [Development roadmap](ROADMAP.md) and [backlog](BACKLOG.md)

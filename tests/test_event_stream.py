@@ -128,3 +128,46 @@ def test_broadcast_freezes_payload_once_for_all_tabs():
     event["price"] = 99
     for tab in tabs:
         assert '"price": 123' in next(tab.stream())
+
+
+@pytest.mark.parametrize("defer", [False, True])
+def test_subscription_timing(monkeypatch, defer):
+    monkeypatch.setattr("ionbus_flapi.routing.prepare_url", lambda url: url)
+    manager = EventStreamManager("Book", snapshot_feed=defer)
+    url = manager.get_stream_address("BTC")
+    if defer:
+        assert url == "/_Book_streaming?tickers=BTC"
+        assert not manager.streams and not manager.subscriptions
+        for _ in range(60):
+            manager.broadcast_event("BTC", {"price": 1})
+        stream = manager._find_stream(None, "BTC")
+    else:
+        (key,) = manager.streams
+        assert f"id={key}&tickers=BTC" in url
+        manager.broadcast_event("BTC", {"price": 1})
+        stream = manager._find_stream(key, "BTC")
+    manager.broadcast_event("BTC", {"price": 2})
+    first = next(stream.stream())
+    assert first.startswith(f"id: {next(iter(manager.streams))}:1\n")
+    assert ('"price": 2' if defer else '"price": 1') in first
+
+
+@pytest.mark.parametrize("ticker", ["", [], "A,B"])
+def test_snapshot_requires_unambiguous_tickers(ticker):
+    manager = EventStreamManager("Book", snapshot_feed=True)
+    with pytest.raises(ValueError):
+        manager.get_stream_address(ticker)
+
+
+def test_snapshot_reconnect():
+    manager = EventStreamManager("Book", snapshot_feed=True)
+    first = manager._find_stream(None, "BTC")
+    manager.broadcast_event("BTC", {"price": 1})
+    event = next(first.stream())
+    last_id = event.splitlines()[0].removeprefix("id: ")
+    assert manager._find_stream(None, "BTC", last_id) is first
+    assert len(manager.streams) == 1
+    assert manager._find_stream(None, "ETH", last_id) is not first
+    assert manager._find_stream(None, "BTC", last_id + "!") is not first
+    first.is_dead = True
+    assert manager._find_stream(None, "BTC", last_id) is not first

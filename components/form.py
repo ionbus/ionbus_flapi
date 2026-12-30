@@ -653,6 +653,20 @@ class FormComponent(BaseComponent):
                 if (! {field}Text.trim()) {{
                     return;
                 }}\n"""
+        if self.jqx_grid_names:
+            grid_ids = json.dumps(self.jqx_grid_names).replace("<", r"\u003c")
+            load_indicator_on_plus += f"""
+                for (const id of {grid_ids}) {{
+                    const grid = document.getElementById(id);
+                    if (!grid || grid.flapiFailed) {{
+                        showMessage("Grid " + id + " failed to load. Reload the page.", "error");
+                        return;
+                    }}
+                    if (grid.flapiReady === false) {{
+                        showMessage("Open grid " + id + " before submitting.", "warning");
+                        return;
+                    }}
+                }}"""
         if self.js_loading_text:
             load_indicator_on_plus += """// Show loading indicator
                     $('#loadingIndicator').show();\n"""
@@ -809,9 +823,11 @@ class FormComponent(BaseComponent):
             if self.js_results
             else '<div id="zz_message_zz"></div>'
         )
+        if self.js_results and (
+            self.js_suggest_function or self.jqx_grid_names
+        ):
+            ret_str += '<div id="zz_message_zz" role="alert"></div>'
         if self.js_suggest_function:
-            if self.js_results:
-                ret_str += '<div id="zz_message_zz" role="alert"></div>'
             ret_str += '<div data-suggest-status role="status"></div>'
         if self.js_loading_text:
             ret_str += f"""

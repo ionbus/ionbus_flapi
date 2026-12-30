@@ -1,5 +1,7 @@
 # Flapi roadmap
 
+[Unscheduled work and review follow-ups](BACKLOG.md) · [Design notes](ROADMAP_DESIGN.md)
+
 ## Proposed development order
 
 | Done | Step | Work |

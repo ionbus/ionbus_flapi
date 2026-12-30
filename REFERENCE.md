@@ -1064,6 +1064,59 @@ components may disagree until refreshed. See the [portfolio walkthrough](example
 
 ### Live feed reliability
 
+Grid hosts have a 1px minimum height so an empty grid can start with
+automatic sizing. If either dimension is zero, Flapi waits for layout
+using ResizeObserver. Each grid initializes independently, once. The
+page opens its event stream after all grids of the enabled stream types
+are ready. A hidden grid of an enabled type can therefore delay the feed
+until its tab opens. A live setup error shows a reload control. A
+JavaScript form that reads grid rows through `jqx_grid_names` asks the
+user to reveal an uninitialized grid before submitting.
+
+By default the server subscribes when it renders the page. This preserves
+deltas while the browser loads. A long wait can exhaust the queue or
+expire the subscription, requiring a reload for incremental feeds.
+
+For periodic **full snapshots** like the Level 2 book, use the following manager.
+
+```python
+book = EventStreamManager(
+    "L2Book",
+    modes=EventStreamTypes.GRID | EventStreamTypes.DIV,
+    snapshot_feed=True,
+)
+```
+
+Every data event must cover **every streaming target on the page**.
+Flapi cannot detect a missing target. A separate timestamp event could
+mark the page current while the book still shows old data. Send updates
+in one `batch`, like the book and its timestamp in
+[LiveData](examples/LiveData/endpoints.py). Grid and tree messages
+replace all rows, including removal of omitted rows. Use an empty
+`Rows` list to clear a grid. Send tree parents before children.
+
+For flat grids, supply a stable, unique `UpdateId` column in every
+snapshot. Flapi follows selected rows and cells by that key, dropping
+selections when their records disappear. It preserves sort, filters,
+scroll position and client-side paging where the new result permits.
+Each full refresh processes the entire row set, so consider incremental
+updates for large, fast-changing grids.
+
+A `PagedFrameComponent` fetches a single page from its own endpoint.
+It can share a page with live components. Sending it a grid event
+raises an update error and leaves its local page untouched.
+
+Snapshot feeds subscribe when the browser connects. On reconnection,
+Flapi uses `Last-Event-ID` to resume a live subscription for the same
+tickers. After a sequence gap or stream restart the next snapshot
+restores the display. A heartbeat alone cannot do that. Explicit
+disconnect policies and queue limits still apply. Pause replays all
+received updates in order, including those buffered before a reconnect.
+
+Leave `snapshot_feed=False` for deltas. Flapi rejects snapshot mode for
+append-only plots and for verified or collaborative grids, which rely
+on continuous revision history.
+
 FlapiPage shows status below the title even with `include_pause=False`.
 Custom pages can use `esm.javascript(address)` without `esm.html()`.
 Include the controls to show warnings and offer manual reload.
@@ -1102,8 +1155,9 @@ matching heartbeat. Opening a socket alone never extends the deadline.
 By default, verified pages wait `stale_after` seconds and other pages
 apply their policy immediately. Set zero for immediate handling.
 
-All pages ignore duplicate deliveries and stop on a new stream ID,
-sequence gap or queue overflow. On ordinary Continue pages, an update
+All pages ignore duplicate deliveries and stop on queue overflow.
+Incremental feeds also stop on a new stream ID or sequence gap.
+On ordinary Continue pages, an update
 that fails during display or replay is logged and skipped. A persistent
 warning remains until reload. Verified pages and the stricter policies
 stop on application errors. Reload requests a fresh initial page and

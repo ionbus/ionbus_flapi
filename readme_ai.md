@@ -13,6 +13,23 @@ Robyn stays opt-in because its binaries are platform-specific.
 For all three backends and Dash, see the [installation options](INSTALL.md#why-robyn-is-separate).
 The `flapi_312` development environment includes Robyn.
 
+## Find the code behind a feature
+
+Start with the [Graphify report](graphify-out/GRAPH_REPORT.md) for an
+overview of related functions, classes, examples and documentation.
+The installed package also includes `graph.json` for queries and
+`graph.html` for interactive exploration. This prints their location.
+
+```python
+from importlib.resources import files
+
+graph_dir = files("ionbus_flapi") / "graphify-out"
+print(graph_dir)
+```
+
+Source paths in the graph are relative to the package directory.
+Check inferred connections against the source. Graphify is optional.
+
 ## Overview
 
 Flapi is a low-code web framework. Key files:

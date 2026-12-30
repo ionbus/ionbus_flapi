@@ -115,7 +115,14 @@ def test_build_includes_examples():
     with (ROOT / "pyproject.toml").open("rb") as config:
         settings = tomllib.load(config)["tool"]["ionbus-build"]
     included = selected(ROOT, settings)
+    assert {path for path in included if path.startswith("graphify-out/")} == {
+        "graphify-out/graph.json",
+        "graphify-out/GRAPH_REPORT.md",
+        "graphify-out/graph.html",
+    }
+    assert "dev/refresh_graph.py" not in included
     expected = {
+        "BACKLOG.md",
         "INSTALL.md",
         "REFERENCE.md",
         "stream_client.js",

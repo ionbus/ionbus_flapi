@@ -7,7 +7,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from ionbus_flapi.components.layout import component_factory
+from ionbus_flapi.components.layout import (
+    component_factory,
+    component_ready_js,
+)
 from ionbus_flapi.components.text import markdown_style
 from ionbus_flapi.config import get_config
 from ionbus_flapi.request import get_request_context
@@ -117,6 +120,61 @@ def _theme_toggle_button(theme: str) -> str:
     """
 
 
+_GRID_STARTUP = """
+    const pendingGrids = [];
+    function flapiGrid(id, required, serverPaged, initialize) {
+        const host = document.getElementById(id);
+        if (!host) throw Error("Missing grid container: " + id);
+        const measurable = () => host.offsetWidth > 0 && host.offsetHeight > 0;
+        host.flapiPaged = serverPaged;
+        function start() {
+            try {
+                initialize();
+                host.flapiReady = true;
+            } catch (error) {
+                host.flapiFailed = true;
+                throw error;
+            }
+        }
+        host.flapiReady = false;
+        if (measurable()) {
+            start();
+            return;
+        }
+
+        // Hidden tabs may be revealed independently. Recheck at the moment
+        // of construction and stop observing before jqWidgets changes layout.
+        const ready = new Promise((resolve, reject) => {
+            let observer;
+            let started = false;
+            function attempt() {
+                if (started) return;
+                if (!measurable()) {
+                    if (!observer) setTimeout(attempt, 100);
+                    return;
+                }
+                started = true;
+                observer?.disconnect();
+                try {
+                    start();
+                    resolve();
+                } catch (error) {
+                    reject(error);
+                }
+            }
+            if (window.ResizeObserver) {
+                observer = new ResizeObserver(attempt);
+                observer.observe(host, {box: "border-box"});
+            } else {
+                attempt();
+            }
+        });
+        if (required) pendingGrids.push(ready);
+        else ready.catch(error => console.error("Grid setup failed", id, error));
+    }
+"""
+
+
 def _stream_startup(script: str, needs_grid: bool) -> str:
     """Report setup failures that happen before the stream watchdog starts."""
     grid_check = ""
@@ -129,7 +187,7 @@ def _stream_startup(script: str, needs_grid: bool) -> str:
         """
     return f"""
     <script>
-    document.addEventListener("DOMContentLoaded", function () {{
+    document.addEventListener("DOMContentLoaded", async function () {{
         try {{
             {grid_check}
             {script}
@@ -365,11 +423,24 @@ class FlapiPage:
             if obj is None:
                 continue
             if hasattr(obj, "get_document_ready_js"):
-                js = obj.get_document_ready_js()
+                js = component_ready_js(obj)
                 if js:
                     js_parts.append(js)
 
-        # Add streaming JavaScript if stream is configured
+        if self.jqx_headers:
+            js_parts.insert(0, _GRID_STARTUP)
+            if self.stream:
+                js_parts.append("""
+                if (pendingGrids.length) {
+                    document.getElementById("streamStatus").textContent =
+                        "Waiting for grid layout…";
+                }
+                """)
+                js_parts.append(
+                    "if (pendingGrids.length) await Promise.all(pendingGrids);"
+                )
+
+        # Do not open EventSource until every target grid has finished setup.
         if self.stream:
             esm, ticker = self.stream
             stream_address = esm.get_stream_address(ticker)

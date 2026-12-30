@@ -6,6 +6,7 @@ Layout components for organizing content.
 from __future__ import annotations
 
 import html
+import json
 from typing import TYPE_CHECKING, Any, ClassVar
 
 import pandas as pd
@@ -16,6 +17,8 @@ from ionbus_flapi.components.base import (
     HtmlComponent,
     PlotlyComponent,
 )
+from ionbus_flapi.components.dataframe import FrameComponent
+from ionbus_flapi.event_stream import EventStreamTypes
 
 if TYPE_CHECKING:
     from ionbus_flapi.page import FlapiPage
@@ -32,7 +35,7 @@ def component_factory(
     - BaseComponent: returns as-is (sets page and name if needed)
     - str: HtmlComponent
     - list/tuple: Container
-    - pd.DataFrame: FrameComponent (imported dynamically)
+    - pd.DataFrame: FrameComponent
     - go.Figure: PlotlyComponent
     """
     if isinstance(obj, BaseComponent):
@@ -48,14 +51,31 @@ def component_factory(
         return HtmlComponent(obj, page, name)
 
     if isinstance(obj, pd.DataFrame):
-        # Import dynamically to avoid circular imports
-        from ionbus_flapi.components.dataframe import FrameComponent
         return FrameComponent(obj, page, name)
 
     if isinstance(obj, go.Figure):
         return PlotlyComponent(obj, page, name)
 
     raise RuntimeError(f"Unknown type for component factory: {type(obj)}")
+
+
+def component_ready_js(component: Any) -> str:
+    """Schedule each complete grid setup, including subclass hooks."""
+    script = component.get_document_ready_js()
+    if not isinstance(component, FrameComponent) or not component.page:
+        return script
+    mode = (
+        EventStreamTypes.TREE_GRID
+        if component.is_treegrid
+        else EventStreamTypes.GRID
+    )
+    stream = component.page.stream
+    required = bool(stream and stream[0].modes & mode and not component.server_paged)
+    host = json.dumps(f"grid{component.name}").replace("<", r"\u003c")
+    return (
+        f"flapiGrid({host}, {json.dumps(required)}, "
+        f"{json.dumps(component.server_paged)}, () => {{\n{script}\n}});\n"
+    )
 
 
 class Container(BaseComponent):
@@ -80,7 +100,7 @@ class Container(BaseComponent):
         """Returns combined JavaScript from all components."""
         ret_str = ""
         for component in self.component_objs:
-            ret_str += component.get_document_ready_js()
+            ret_str += component_ready_js(component)
         return ret_str
 
     def get_html(self) -> str:
