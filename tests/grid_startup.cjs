@@ -88,6 +88,9 @@ async function check(browser, [path, name, layout]) {
         } else if (live) {
             await page.waitForFunction(() =>
                 $("#gridHoldings").jqxTreeGrid("getRows").length > 0);
+            assert.ok(await page.evaluate(() => ["Growth", "Income"].every(
+                id => $("#gridHoldings").jqxTreeGrid("getRow", id).expanded
+            )));
         } else if (name === "Positions") {
             await page.evaluate(() =>
                 $("#gridPositions").jqxGrid("setcellvalue", 0, "Quantity", 4321));

@@ -200,7 +200,7 @@ def initialize() -> None:
         MODULE_NAME,
         "live_prices",
         live_prices_endpoint,
-        ep_description="Live updating stock prices using SSE.",
+        ep_description="Stream stock prices to a grid with server-sent events.",
     )
 
     register_endpoint(
@@ -213,7 +213,7 @@ def initialize() -> None:
         MODULE_NAME,
         "dynamic_tree",
         dynamic_tree,
-        ep_description="Insert, move and remove a holding between accounts.",
+        ep_description="Insert, update, move and delete rows in a live tree.",
     )
     register_endpoint(
         MODULE_NAME,
@@ -266,7 +266,7 @@ def initialize() -> None:
         MODULE_NAME,
         "l2_book",
         l2_book_endpoint,
-        ep_description="Live L2 order book for BTCUSD.",
+        ep_description="Replace an order book with each live snapshot.",
     )
 
 
@@ -275,6 +275,11 @@ def live_prices_endpoint() -> FlapiPage:
     if _esm is None:
         return FlapiPage(
             title="Live Prices",
+            intro_markdown="""
+                Server-sent events update grid cells without reloading the page.
+                Pause, wait for a few ticks and resume to replay the queued
+                prices.
+            """,
             objects=[
                 HtmlComponent(html="<h2>Error: ESM not initialized</h2>")
             ],
@@ -300,6 +305,10 @@ def live_prices_endpoint() -> FlapiPage:
 
     return FlapiPage(
         title="Live Prices",
+        intro_markdown="""
+            Server-sent events update grid cells without reloading the page.
+            Pause, wait for a few ticks and resume to replay the queued prices.
+        """,
         stream=(_esm, "prices"),
         include_plotly=False,
         objects=[
@@ -358,6 +367,11 @@ def l2_book_endpoint() -> FlapiPage:
         err_html = "<h2>Error: L2 ESM not initialized</h2>"
         return FlapiPage(
             title="L2 Order Book",
+            intro_markdown="""
+                Each event replaces the entire order book. Watch **Last
+                Updated** to check that snapshots are arriving during the
+                replay.
+            """,
             objects=[HtmlComponent(html=err_html)],
         )
 
@@ -412,6 +426,10 @@ def l2_book_endpoint() -> FlapiPage:
 
     return FlapiPage(
         title="L2 Order Book",
+        intro_markdown="""
+            Each event replaces the entire order book. Watch **Last Updated** to
+            check that snapshots are arriving during the replay.
+        """,
         stream=(_l2_esm, "btcusd"),
         include_plotly=False,
         css=l2_css,
@@ -479,6 +497,10 @@ def live_plots_endpoint() -> FlapiPage:
         )
     return FlapiPage(
         title="Live plots — simulated AAPL",
+        intro_markdown="""
+            Each tick extends a line chart and contributes to a candle. Compare
+            how a single price and a group of prices appear over time.
+        """,
         stream=(_esm, "plots"),
         objects=[
             HtmlComponent(
@@ -567,19 +589,24 @@ def live_tree_endpoint() -> FlapiPage:
         name="Holdings",
         treegrid_key="id",
         treegrid_parent="parent",
+        treegrid_expand=2,
         format_dict={
             "Holding": {"width": 260},
             "Value": {"width": 160, "cellsformat": "C2"},
         },
     )
     return FlapiPage(
-        title="Live positions — simulated accounts",
+        title="Update a tree without losing selection",
+        intro_markdown="""
+            Each holding has its own row ID. The server updates prices and
+            account totals in place while you explore the tree.
+        """,
         stream=(_esm, "positions"),
         objects=[
             HtmlComponent(
                 html=(
-                    "<p>Expand <b>Growth</b> and select AAPL. Leave "
-                    "<b>Income</b> collapsed and watch both totals change. "
+                    "<p>Select AAPL under <b>Growth</b>. Collapse "
+                    "<b>Income</b> and watch both totals change. "
                     "Pause for a few seconds, then resume. Your selection "
                     "should stay in place as the queued prices replay.</p>"
                 )
@@ -607,17 +634,26 @@ def live_tree_endpoint() -> FlapiPage:
 
 def transfer_rows(prices, step):
     """Use a stable lot ID even when its account changes."""
-    destination = ("Growth", "Income", None)[step % 3]
+    # Insert, update in place, reparent and delete. Reverse on the next pass.
+    source, other = (
+        ("Growth", "Income") if (step // 4) % 2 == 0 else ("Income", "Growth")
+    )
+    destination, shares = (
+        (source, 10),
+        (source, 20),
+        (other, 20),
+        (None, 0),
+    )[step % 4]
     rows = _positions(prices)
     if destination:
-        value = round(prices["AAPL"] * 10, 2)
+        value = round(prices["AAPL"] * shares, 2)
         account = next(row for row in rows if row["id"] == destination)
         account["Value"] = round(account["Value"] + value, 2)
         rows.append(
             {
                 "id": "Lot42",
                 "parent": destination,
-                "Holding": "Lot 42 • AAPL (10 shares)",
+                "Holding": f"Lot 42 • AAPL ({shares} shares)",
                 "Value": value,
             }
         )
@@ -632,20 +668,22 @@ def dynamic_tree() -> str:
 
 def _transfer_page(rows: list[dict]) -> FlapiPage:
     return FlapiPage(
-        title="Live account transfers",
+        title="Watch a tree change row by row",
         stream=(_esm, "transfers"),
+        intro_markdown="""
+            Watch **Lot 42**. Every four seconds the live tree takes one step.
+            Insert 10 AAPL shares, update to 20, move all 20 to the other
+            account, then delete them. The next cycle runs in reverse direction.
+            Select the lot to follow its ID through the move. Deletion clears
+            the selection.
+        """,
         objects=[
-            HtmlComponent(
-                "<p>Expand both accounts. Every four seconds Lot 42 "
-                "moves from Growth to Income, leaves, then returns. "
-                "Select it to follow the move. Removal clears selection. "
-                "Resume applies queued changes too fast to see each move.</p>"
-            ),
             FrameComponent(
                 pd.DataFrame(rows),
                 name="Transfers",
                 treegrid_key="id",
                 treegrid_parent="parent",
+                treegrid_expand=2,
                 format_dict={
                     "Holding": {"width": 300},
                     "Value": {"width": 160, "cellsformat": "C2"},

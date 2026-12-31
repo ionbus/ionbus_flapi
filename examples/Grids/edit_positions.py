@@ -65,6 +65,10 @@ def edit_positions() -> FlapiPage:
         )
     return FlapiPage(
         title="Edit positions",
+        intro_markdown="""
+            Change a quantity and compare saving a batch with sending each edit
+            immediately. Try cancelling an unsaved change.
+        """,
         objects=[
             HtmlComponent(f"<nav>{links}</nav><p>{instructions}</p>"),
             grid,

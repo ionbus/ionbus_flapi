@@ -20,6 +20,10 @@ def who_am_i() -> FlapiPage:
     name = escape(request.authenticated_user or "Anonymous")
     return FlapiPage(
         title="Who am I?",
+        intro_markdown="""
+            Check which user and external URL Flapi received through your
+            reverse proxy.
+        """,
         objects=[
             HtmlComponent(
                 f"<p>Verified user <strong>{name}</strong></p>"
@@ -41,6 +45,10 @@ def personal_grid() -> FlapiPage:
     frame = pd.DataFrame(grants.get(user, []), columns=["Symbol", "Quantity"])
     return FlapiPage(
         title="Personal positions",
+        intro_markdown="""
+            The server uses the verified login to select rows before sending
+            them to the browser. Sign in as another user to compare the results.
+        """,
         objects=[
             HtmlComponent(
                 f"<p>Positions available to {escape(user or 'Anonymous')}</p>"
@@ -57,18 +65,34 @@ def personal_grid() -> FlapiPage:
 def personal_settings() -> FlapiPage:
     user = get_request_context().authenticated_user
     return FlapiPage(
-        title="Personal settings",
+        title="Remember a different grid layout for each user",
+        intro_markdown="""
+            Everyone receives the same watchlist. This browser remembers each
+            verified user's filters, sort order and column widths in `localStorage`.
+
+            1. Filter **Sector** to Technology, sort by **Price** and resize a column.
+               Reload to see your saved view.
+            2. Switch accounts on the same site in this browser. Change the filter,
+               then switch back to recover your first view.
+            3. Click **Reset Settings** to clear the current view.
+
+            Without a verified login, everyone using this browser profile shares
+            one anonymous view. Reset it before leaving a shared computer.
+        """,
         objects=[
             HtmlComponent(
-                f"<p>Signed in as {escape(user or 'Anonymous')}. Filter the shared "
-                "watchlist, then reload. The same browser can remember a different "
-                "view for each account. Use Reset Settings before leaving a shared "
-                "computer.</p>"
+                f"<p>Current user <b>{escape(user or 'Anonymous')}</b></p>"
             ),
             FrameComponent(
                 pd.DataFrame(
                     {
                         "Symbol": ["AAPL", "IBM", "MSFT", "AMZN"],
+                        "Sector": [
+                            "Technology",
+                            "Technology",
+                            "Technology",
+                            "Consumer",
+                        ],
                         "Price": [185, 212, 415, 178],
                     }
                 ),
@@ -78,7 +102,8 @@ def personal_settings() -> FlapiPage:
                 filterable=True,
                 settings_key="demo-watchlist",
                 format_dict={
-                    "Symbol": {"width": 200},
+                    "Symbol": {"width": 160},
+                    "Sector": {"width": 180},
                     "Price": {"width": 160},
                 },
             ),
@@ -97,7 +122,7 @@ def register() -> None:
         (
             "PersonalSettings",
             personal_settings,
-            "Save a watchlist layout per account.",
+            "Save grid filters, sorting and column widths per account.",
         ),
     ]:
         register_endpoint("Grids", name, handler, ep_description=description)

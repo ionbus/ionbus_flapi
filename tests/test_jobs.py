@@ -27,7 +27,11 @@ def test_job_progress_bounds_and_expiry(monkeypatch):
     store = JobStore(capacity=1, ttl=2)
     with pytest.raises(ValueError):
         store.submit("", work)
+    monkeypatch.setattr(
+        jobs, "timestamped_unique_id", lambda: "timestamp_unique"
+    )
     key = store.submit("Bob", work)
+    assert key == "timestamp_unique"
     try:
         assert started.wait(3)
         now = 5

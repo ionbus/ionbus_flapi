@@ -119,13 +119,29 @@ def register() -> None:
                     f"<p>{source} for {frame.attrs['date']}. "
                     f"Loaded {frame.attrs['loaded']}.</p>"
                 ),
-                FrameComponent(frame, name="Opening"),
+                FrameComponent(
+                    frame,
+                    name="Opening",
+                    format_dict={
+                        "Symbol": {"width": 140},
+                        "Opening": {"width": 160, "cellsformat": "C2"},
+                    },
+                ),
             ]
-        return FlapiPage(title="Opening prices", objects=objects)
+        return FlapiPage(
+            title="Reuse a startup cache across restarts",
+            intro_markdown="""
+                A background worker looks for opening prices for the latest weekday.
+                **Fresh load** simulates a five-second query while other pages stay
+                available. Restart with the same cache to see **Warm cache** and
+                the original load time. Reloading this page only reads the result.
+            """,
+            objects=objects,
+        )
 
     register_endpoint(
         "LiveData",
         "opening",
         opening,
-        ep_description="Load opening prices once per business day.",
+        ep_description="Load prices in the background and reuse a dated cache.",
     )

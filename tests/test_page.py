@@ -163,3 +163,26 @@ class TestFlapiForwardPage:
         page = FlapiForwardPage("/new/location")
         html = str(page)
         assert 'href="/new/location"' in html
+
+
+def test_intro_markdown_precedes_content():
+    set_config({})
+    html = str(
+        FlapiPage(
+            title="Example",
+            intro_markdown="""
+            Try **filtering**.
+
+            - Select a ticker
+            - Apply
+        """,
+            objects=["<p>Result</p>"],
+        )
+    )
+    assert (
+        html.index("<h1>Example")
+        < html.index("<strong>filtering")
+        < html.index("<p>Result")
+    )
+    assert "<li>Apply</li>" in html
+    assert html.count('id="flapi-markdown-style"') == 1

@@ -61,7 +61,8 @@ def test_report_views(monkeypatch, args, symbols, amounts):
 )
 def test_report_keeps_form_without_stale_views(monkeypatch, args, message):
     page = _page(monkeypatch, **args)
-    assert isinstance(page.objects[1], FormComponent)
+    assert any(isinstance(obj, FormComponent) for obj in page.objects)
+    assert "Apply filters" in page.intro_markdown
     assert message in page.objects[-1].html
     assert not any(
         isinstance(c, (ColumnsContainer, PlotlyComponent))

@@ -5,16 +5,18 @@ FlapiPage class for building HTML pages with components.
 
 from __future__ import annotations
 
+from textwrap import dedent
 from typing import Any
 
 from ionbus_flapi.components.layout import (
     component_factory,
     component_ready_js,
 )
-from ionbus_flapi.components.text import markdown_style
+from ionbus_flapi.components.text import MarkdownComponent, markdown_style
 from ionbus_flapi.config import get_config
 from ionbus_flapi.request import get_request_context
 from ionbus_flapi.routing import (
+    get_example_sources,
     get_url_dict,
     prepare_asset_url,
     prepare_url,
@@ -210,6 +212,7 @@ class FlapiPage:
     """Container for building HTML pages with components.
 
     Args:
+        intro_markdown: Trusted Markdown shown below the heading, before controls.
         title: The page title (shown in browser tab and as h1).
         objects: List of content items (strings, components, etc.).
         css: Additional CSS class definitions.
@@ -231,8 +234,11 @@ class FlapiPage:
         include_jquery: bool = True,
         include_plotly: bool = True,
         stream: tuple | None = None,
+        *,
+        intro_markdown: str = "",
     ):
         self.title = title
+        self.intro_markdown = dedent(intro_markdown).strip()
         self.objects = objects or []
         self.css = css or {}
         self.theme_toggle = theme_toggle
@@ -471,9 +477,19 @@ class FlapiPage:
         """Generate the full HTML page."""
         # Get theme from request context if available
         try:
-            self._theme = get_request_context().theme
+            request = get_request_context()
+            self._theme = request.theme
         except Exception:
+            request = None
             self._theme = "system"
+
+        intro = ""
+        if self.intro_markdown:
+            self.markdown_css = True
+            intro = MarkdownComponent(text=self.intro_markdown).get_html()
+        sources = get_example_sources()
+        if sources and request:
+            intro += sources.page_intro(request.base_path, summary=not intro)
 
         # Prepare components (set page refs, collect requirements)
         self._prepare_components()
@@ -505,6 +521,7 @@ class FlapiPage:
 <body>
     {_jump_to_dropdown()}
     <h1>{self.title}</h1>
+    {intro}
     {self._get_refresh_script()}
     {self.stream[0].html() if self.stream else ""}
     {self._get_body()}

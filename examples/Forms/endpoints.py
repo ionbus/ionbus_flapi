@@ -70,8 +70,7 @@ def initialize() -> None:
         MODULE_NAME,
         "Html Form",
         html_form,
-        ep_description="""A simple HTML Form with several different
-        form elements.""",
+        ep_description="Submit mixed HTML inputs and restore the selected values.",
     )
 
     register_endpoint(
@@ -86,23 +85,21 @@ def initialize() -> None:
         MODULE_NAME,
         "Simple JS Form",
         simple_js_form,
-        ep_description="""A simple JS Form. This has examples of
-        returning an error or redirecting on save.""",
+        ep_description="Handle JavaScript form errors and redirects after saving.",
     )
 
     register_endpoint(
         MODULE_NAME,
         "Javascript Form",
         js_form,
-        ep_description="""A javascript form with many different element
-        types.""",
+        ep_description="Submit JavaScript form values to Python and show the result inline.",
     )
 
     register_endpoint(
         MODULE_NAME,
         "OptionSuggestions",
         option_form,
-        ep_description="Compare a call and a put on different tickers.",
+        ep_description="Autofill option suggestions from the selected tickers.",
     )
     for handler in (suggest_options, compare_options):
         register_api_endpoint(
@@ -117,7 +114,7 @@ def initialize() -> None:
         MODULE_NAME,
         "forward page",
         forward_page,
-        ep_description="forward page",
+        ep_description="Display the result of a form redirect.",
         # Don't list this page because it's a secondary page
         show_in_dir=False,
         show_in_dropdown=False,
@@ -128,14 +125,14 @@ def initialize() -> None:
         MODULE_NAME,
         "Fake Chat",
         fake_chat_form,
-        ep_description="""A chat form to hook up to an AI bot.""",
+        ep_description="Start a chat and keep its history across requests.",
     )
 
     register_endpoint(
         MODULE_NAME,
         "Chat Form",
         actual_chat_js_form,
-        ep_description="""A chat form to hook up to an AI bot.""",
+        ep_description="Start a chat and keep its history across requests.",
         # Don't list this page because it's a secondary page
         show_in_dir=False,
         show_in_dropdown=False,
@@ -247,17 +244,20 @@ def html_form() -> FlapiPage:
     )
     return FlapiPage(
         title="HTML Form",
+        intro_markdown="""
+            Submit the form and compare the URL parameters with the values
+            Python displays below. A regular HTML form loads a new page for each
+            submission.
+        """,
         objects=[
-            HtmlComponent(
-                html="""The purpose of this page is to show how to setup a
-            form that asks the user questions and then get the values that are
-            returned.<p> After selecting whatever values and options you want,
-            click submit to see the values on the page. <p>"""
-            ),
             form,
-            HtmlComponent(html=f"We have these values:<pre>{params}</pre>")
-            if params
-            else None,
+            (
+                HtmlComponent(
+                    html=f"We have these values:<pre>{params}</pre>"
+                )
+                if params
+                else None
+            ),
         ],
     )
 
@@ -317,9 +317,13 @@ def simple_js_form() -> FlapiPage:
         table=True,
     )
     return FlapiPage(
-        title="Javascript Form",
+        title="Handle validation and redirects",
+        intro_markdown="""
+            Submit once with **Return an error** selected. Then clear it and
+            select **redirect**. The same JavaScript form can display a server
+            error or navigate to another page.
+        """,
         objects=[
-            HtmlComponent(html="""Simple page for testing.<p>"""),
             form,
         ],
     )
@@ -391,16 +395,12 @@ def js_form() -> FlapiPage:
         table=True,
     )
     return FlapiPage(
-        title="Javascript Form",
+        title="Display a Python response inline",
+        intro_markdown="""
+            Choose several inputs and submit. JavaScript sends the fields to
+            Python as JSON and displays the response without reloading the form.
+        """,
         objects=[
-            HtmlComponent(
-                html="""The purpose of this page is to show how to setup a
-            form that asks the user questions and then push the saved
-            values to function in python.
-
-            <p> After selecting whatever values and options you want,
-            click submit.<p>"""
-            ),
             form,
         ],
     )
@@ -444,13 +444,18 @@ def option_form() -> FlapiPage:
         js_results=True,
     )
     return FlapiPage(
-        title="Compare a Call and a Put",
+        title="Dependent autocomplete in a JavaScript form",
+        intro_markdown="""
+            This form asks Python for suggestions when a ticker changes.
+            Leave a ticker blank to see an empty contract list. Choose a **call ticker**
+            to see only its calls, then a different **put ticker** to see only its puts.
+            Change one ticker and watch its suggestions refresh independently.
+
+            Select both contracts and click **Compare**. The fictional premiums are
+            per share and all contracts expire in June 2027.
+        """,
         objects=[
-            HtmlComponent(
-                html="""
-                <p>Choose different tickers for the call and the put.
-                All contracts expire in June 2027. Premiums are fictional and
-                shown per share.</p>
+            HtmlComponent(html="""
                 <style>
                 #optionForm {
                     display: grid;
@@ -469,8 +474,7 @@ def option_form() -> FlapiPage:
                     #put_option { grid-area: 4 / 2; }
                 }
                 </style>
-            """
-            ),
+            """),
             form,
         ],
     )
@@ -554,9 +558,11 @@ def forward_page() -> FlapiPage:
     """A page to which we get forwarded."""
     return FlapiPage(
         title="Forwarded Page",
-        objects=[
-            HtmlComponent(
-                html="""<h2>Success</h2>
+        intro_markdown="""
+            A successful form submission can return a redirect. This is the
+            destination page.
+        """,
+        objects=[HtmlComponent(html="""<h2>Success</h2>
             <button onclick="goBack()">Go Back</button>
 
             <script>
@@ -564,9 +570,7 @@ def forward_page() -> FlapiPage:
             window.history.back();
             }
             </script>
-            """
-            )
-        ],
+            """)],
     )
 
 
@@ -642,14 +646,20 @@ def fake_chat_form() -> FlapiPage:
             link = prepare_route(MODULE_NAME, f"Chat_Form?chat_id={chat_id}")
             chat_list += f'<li> <a href="{link}">{CHAT_INFO[chat_id]}</a>'
     return FlapiPage(
-        title="Chat Creation History Page",
+        title="Start or resume a simulated chat",
+        intro_markdown="""
+            Start a chat to see how a form creates a conversation ID. Return
+            here to reopen a conversation from this browser.
+        """,
         objects=[
             HtmlComponent(html="""Welcome to the fake chat page."""),
-            HtmlComponent(
-                html=f"""<h2>Existing Chats</h2><ul>{chat_list}</ul>"""
-            )
-            if chat_list
-            else None,
+            (
+                HtmlComponent(
+                    html=f"""<h2>Existing Chats</h2><ul>{chat_list}</ul>"""
+                )
+                if chat_list
+                else None
+            ),
             HtmlComponent(html="""<h2>Create a new chat</h2>"""),
             form,
         ],
@@ -698,7 +708,11 @@ def actual_chat_js_form() -> FlapiPage:
 
     history_url = prepare_route(MODULE_NAME, "Fake_Chat")
     return FlapiPage(
-        title="Actual Chat Page",
+        title="Keep a conversation history",
+        intro_markdown="""
+            Send two messages and follow how the form adds each response to the
+            same conversation.
+        """,
         objects=[
             HtmlComponent(
                 html="""The purpose of this page is to show how to setup a

@@ -59,10 +59,14 @@ def reports():
             secure=get_request_context().base_url.startswith("https://"),
         )
     return FlapiPage(
-        title="Background report",
+        title="Track a background job by ID",
+        intro_markdown="""
+            Click **Run report**. Python assigns a timestamped job ID and works
+            in the background. Open the details tab to follow the same job from
+            two pages.
+        """,
         objects=[HtmlComponent(f"""
-        <p>Run a ten-second report. Bookmark its progress page or open
-        details in another tab. Results expire ten minutes after completion.</p>
+        <p>The report takes ten seconds. Results expire ten minutes after completion.</p>
         <label><input id="fail" type="checkbox">Simulate a failure</label>
         <button id="run">Run report</button>
         <p role="status" id="notice"></p>
@@ -105,6 +109,10 @@ def tracking(job, details=False):
     )
     return FlapiPage(
         title="Report " + ("details" if details else "progress"),
+        intro_markdown="""
+            Each tab polls the same job ID. Opening another tab never submits a
+            second job.
+        """,
         objects=[HtmlComponent(f"""
         {extra}
         <progress max="100" id="percent"></progress>
@@ -176,6 +184,10 @@ def register():
             return unavailable()
         return FlapiPage(
             title="Completed report",
+            intro_markdown="""
+                The original job ID retrieves the completed result. Download the
+                CSV without rerunning the calculation.
+            """,
             objects=[
                 HtmlComponent(
                     f"<p>Processed 10 batches. Job {job.id}</p>"
@@ -216,6 +228,7 @@ def register():
             "LiveData",
             name,
             handler,
+            ep_description="Use one job ID to check progress and retrieve results.",
             show_in_dir=False,
             show_in_dropdown=False,
         )

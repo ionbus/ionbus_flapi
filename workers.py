@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -102,26 +103,34 @@ def _start_data(
     group: str, initialize_data: Callable[[], datetime | None]
 ) -> None:
     """Run startup inline. Only a requested successor needs a worker."""
-    first = initialize_data()
+    def run() -> datetime | None:
+        when = initialize_data()
+        if when is not None and not isinstance(when, datetime):
+            raise TypeError(
+                f"{group}.initialize_data must return a datetime or None"
+            )
+        return when
+
+    first = run()
     if first is None:
         return
-    if not isinstance(first, datetime):
-        raise TypeError(
-            f"{group}.initialize_data must return a datetime or None"
-        )
 
     timer = module_workers().scheduler("initialize_data")
 
     def refresh() -> None:
         with _module_context(group):
             try:
-                following = initialize_data()
+                following = run()
                 if following is None:
                     timer.stop_after_current()
                 else:
                     schedule(following)
             except (Exception, SystemExit):
                 # The timer records and logs the failure. No successor exists.
+                logging.getLogger(__name__).error(
+                    "%s.initialize_data failed. No further calls will run.",
+                    group,
+                )
                 timer.stop()
                 raise
 

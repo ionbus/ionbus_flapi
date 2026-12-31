@@ -967,6 +967,23 @@ class FrameComponent(BaseComponent):
                 source: dataAdapter{self.name},
             }});
         """
+        if self.is_treegrid and self.treegrid_expand > 0:
+            # Expand only on initial binding. Snapshots restore user choices.
+            grid_js += f"""
+            (() => {{
+                const tree = (...args) => $("#grid{self.name}").jqxTreeGrid(...args);
+                let rows = tree("getRows");
+                for (let depth = 0; rows.length && depth < {int(self.treegrid_expand)}; depth++) {{
+                    const children = [];
+                    for (const row of rows) {{
+                        if (!row.records?.length) continue;
+                        tree("expandRow", row["{self.treegrid_key}"]);
+                        children.push(...row.records);
+                    }}
+                    rows = children;
+                }}
+            }})();
+            """
         if self.is_treegrid:
             grid_js += f"""
             $("#grid{self.name}").data("flapiSnapshot", (rows, key) => {{

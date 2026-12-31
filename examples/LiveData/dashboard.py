@@ -139,6 +139,7 @@ class Dashboard:
                 name="Sectors",
                 treegrid_key="id",
                 treegrid_parent="parent",
+                treegrid_expand=2,
                 format_dict=formats,
             )
             chart = go.Figure(
@@ -162,6 +163,11 @@ class Dashboard:
             return str(
                 FlapiPage(
                     title="Live portfolio — simulated prices",
+                    intro_markdown="""
+                        One market event updates a tree, a totals grid and a
+                        plot together. Pause the page, then resume to replay the
+                        same sequence in every view.
+                    """,
                     stream=(self.manager, "dashboard"),
                     objects=[
                         HtmlComponent(

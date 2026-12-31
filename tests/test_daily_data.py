@@ -106,7 +106,7 @@ def test_failed_load(tmp_path, monkeypatch):
     now += HOUR
     with monkeypatch.context() as patch:
         patch.setattr(daily, "build", fail)
-        for minutes in (5, 10, 20, 40, 60, 60):
+        for minutes in (5, 10, 20, 25, 60, 60):
             due = report.initialize_data()
             assert due == now + timedelta(minutes=minutes)
             assert report.snapshot.frame is before
@@ -147,3 +147,44 @@ def test_read_only_cache_serves_data(tmp_path, monkeypatch):
     assert report.initialize_data() == DAY + 27 * HOUR
     assert "cache write failed" in report.snapshot.note
     assert "Value" in report.snapshot.frame
+
+
+def test_shutdown_between_stages_and_resume(tmp_path, monkeypatch):
+    now = DAY + 5 * HOUR
+    report = daily.DailyData(tmp_path, lambda: now)
+    report.initialize_data()
+    now += daily.DAY
+    calls = []
+    build = daily.build
+
+    def track(day, hour, previous):
+        calls.append(hour)
+        return build(day, hour, previous)
+
+    monkeypatch.setattr(daily, "build", track)
+    monkeypatch.setattr(daily, "is_shutting_down", lambda: bool(calls))
+    assert report.initialize_data() is None
+    assert calls == [3]
+    monkeypatch.setattr(daily, "is_shutting_down", lambda: False)
+    restarted = daily.DailyData(tmp_path, lambda: now)
+    assert restarted.initialize_data() == now
+    assert restarted.snapshot.frame.attrs["hour"] == 3
+    restarted.initialize_data()
+    assert calls == [3, 4, 5]
+
+
+def test_retry_capped_at_valuation(tmp_path, monkeypatch):
+    now = DAY + 3 * HOUR
+    report = daily.DailyData(tmp_path, lambda: now)
+    now = report.initialize_data()
+    with monkeypatch.context() as patch:
+
+        def unavailable(*_):
+            raise OSError("prices delayed")
+
+        patch.setattr(daily, "build", unavailable)
+        for minute in (5, 15, 35, 60):
+            now = report.initialize_data()
+            assert now == DAY + 4 * HOUR + timedelta(minutes=minute)
+    report.initialize_data()
+    assert report.snapshot.frame.attrs["hour"] == 5

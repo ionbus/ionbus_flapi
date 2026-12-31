@@ -10,6 +10,18 @@ Open it in VS Code or Jupyter with your Flapi Python environment.
 Start with `mode = "local"` and run all cells. The notebook stays in your
 project, outside the public static directory.
 
+## Which endpoint should I call?
+
+| Path under the server homepage | Method | What to expect |
+| --- | --- | --- |
+| `APIs/mirror?symbol=AAPL` | GET or POST | Query parameters and the username as JSON. |
+| `APIs/error` | GET or POST | An intentional exception for testing client error handling. |
+| `Grids/OrderPage` | GET | A page of orders with optional filtering and sorting. |
+
+Start with the mirror. To test an error, change the request path to
+`APIs/error` and inspect the response status and content type before
+attempting to decode JSON. The server logs the intentional exception.
+
 ## Start with Requests
 
 Paste the example server's homepage, including its prefix, at the prompt.

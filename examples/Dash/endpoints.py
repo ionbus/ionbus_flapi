@@ -29,6 +29,7 @@ from ionbus_flapi import (
     register_dash_endpoint,
     register_endpoint,
 )
+from ionbus_flapi.routing import get_example_sources
 from ionbus_utils.cache_utils import InMemoryCache
 from ionbus_utils.logging_utils import logger
 
@@ -95,8 +96,7 @@ def initialize() -> None:
             MODULE_NAME,
             "flaskDash",
             flask_dash,
-            ep_description="Sample page showing how use flask to get "
-            "state and call dash",
+            ep_description="Pass form values into an embedded Dash chart.",
         )
         logger.info(f"Adding {MODULE_NAME=}")
     else:
@@ -108,14 +108,14 @@ def flask_dash() -> FlapiPage:
     sectors = ["This sector", "That sector"]
     params = get_request_context().args
     sector = params.get("sector", sectors[0])
-    title = "Flask Dash Mixing"
+    title = "Embed Dash in a Flapi form"
     return FlapiPage(
         title,
         [
             FormComponent(
                 [
                     FormElement(
-                        "Options",
+                        "sector",
                         default=sector,
                         values=sectors,
                         label="sector",
@@ -124,6 +124,10 @@ def flask_dash() -> FlapiPage:
             ),
             DashComponent("sample_dash1", sector=sector),
         ],
+        intro_markdown="""
+            The Flapi form passes its selected sector into a **Dash** app
+            embedded on this page.
+        """,
     )
 
 
@@ -134,14 +138,30 @@ def setup_dash() -> bool:
     DASH_APP1 = register_dash_endpoint(
         MODULE_NAME,
         "sample_dash1",
-        ep_description="Interactive Dash App with multiple controls",
+        ep_description="Redraw a Dash chart from dropdowns and a date slider.",
         show_in_dir=True,
         show_in_dropdown=True,
     )
+    sources = get_example_sources()
+    refs = sources.file_refs("Dash/endpoints.py") if sources else []
     DASH_APP1.layout = html.Div(
         [
             dcc.Location(id="url", refresh=False),
-            html.Div(["This is Dash"]),
+            html.H1("Update a chart with Dash callbacks"),
+            dcc.Markdown(
+                "Change a **ticker**, mode or date range to redraw the plot without reloading the page."
+            ),
+            html.Div(
+                [
+                    html.A(
+                        f"GitHub · {ref}",
+                        href=url,
+                        target="GitHub",
+                        style={"marginRight": "1em"},
+                    )
+                    for ref, url in refs
+                ]
+            ),
             html.Div(
                 children=[
                     html.Label("Mode: "),

@@ -64,21 +64,21 @@ def initialize() -> None:
         MODULE_NAME,
         "SimpleLayout",
         simple_layout_endpoint,
-        ep_description="A simple layout example.",
+        ep_description="Stack a grid and two charts vertically.",
     )
 
     register_endpoint(
         MODULE_NAME,
         "ComplicatedLayout",
         complicated_layout_endpoint,
-        ep_description="More complicated layout example.",
+        ep_description="Align charts side by side under different height headings.",
     )
 
     register_endpoint(
         MODULE_NAME,
         "Markdown Endpoint",
         markdown_endpoint,
-        ep_description="An example endpoint using Markdown.",
+        ep_description="Render Markdown inside a page alongside other components.",
     )
 
     register_endpoint(
@@ -86,7 +86,7 @@ def initialize() -> None:
         "ClickHooks",
         clickhooks_endpoint,
         ep_description=(
-            "Grid with row + column click hooks loading into named iframes."
+            "Target different frames with row, cell and double clicks."
         ),
     )
 
@@ -164,12 +164,13 @@ def simple_layout_endpoint() -> FlapiPage:
     frame_ject.format_tuples = [('column === "Ticker"', "boldcell")]
 
     return FlapiPage(
-        title="Simple Endpoint",
+        title="Stack tables and plots",
+        intro_markdown="""
+            The order of components in **objects** sets their vertical order. A
+            table and two charts share one page.
+        """,
         objects=[
-            HtmlComponent(
-                html="""This endpoint is an example of having multiple objects
-                <p><h1>Table</h1>"""
-            ),
+            HtmlComponent(html="<h2>Table</h2>"),
             frame_ject,
             HtmlComponent(html="<p><h1>Equity Prices</h1>"),
             plotly_obj1,
@@ -220,24 +221,23 @@ def complicated_layout_endpoint() -> FlapiPage:
     frame_ject.format_tuples = [('column === "Ticker"', "boldcell")]
 
     return FlapiPage(
-        title="Complicated Layout Endpoint",
+        title="Align content across columns",
+        intro_markdown="""
+            Compare independent columns with a separate row for headings.
+            Separate rows keep the plots aligned even when one heading wraps.
+        """,
         objects=[
-            HtmlComponent(
-                html="""This endpoint is an example of having multiple objects
-                <p><h1>Table by itself</h1>"""
-            ),
+            HtmlComponent(html="<h2>Table by itself</h2>"),
             frame_ject,
             HtmlComponent(
                 html="<h2>Adding table and headers as two separate rows</h2>"
             ),
             ColumnsContainer(
-                HtmlComponent(
-                    html="""<p><h1>Equity Prices</h1>
+                HtmlComponent(html="""<p><h1>Equity Prices</h1>
                 One might want to do this if they are adding different height
                 objects that they want to line up.
                 <p> In this case, the text is not the same height, but the
-                images still line up."""
-                ),
+                images still line up."""),
                 HtmlComponent(html="<p><h1>Equity Returns</h1>"),
             ),
             ColumnsContainer(
@@ -251,16 +251,31 @@ def complicated_layout_endpoint() -> FlapiPage:
                 items of the same height"""
             ),
             ColumnsContainer(
-                [HtmlComponent(html="<p><h1>Equity Prices V2</h1>"), plotly_obj1],
-                [HtmlComponent(html="<p><h1>Equity Returns V2</h1>"), plotly_obj2],
+                [
+                    HtmlComponent(html="<p><h1>Equity Prices V2</h1>"),
+                    plotly_obj1,
+                ],
+                [
+                    HtmlComponent(html="<p><h1>Equity Returns V2</h1>"),
+                    plotly_obj2,
+                ],
             ),
             HtmlComponent(
                 html="<h2>Adding table and headers as 1 row of 3 items each.</h2>"
             ),
             ColumnsContainer(
-                [HtmlComponent(html="<p><h1>Equity Prices V3</h1>"), plotly_obj1],
-                [HtmlComponent(html="<p><h1>Equity Returns V3</h1>"), plotly_obj2],
-                [HtmlComponent(html="<p><h1>Equity Prices V3</h1>"), plotly_obj1],
+                [
+                    HtmlComponent(html="<p><h1>Equity Prices V3</h1>"),
+                    plotly_obj1,
+                ],
+                [
+                    HtmlComponent(html="<p><h1>Equity Returns V3</h1>"),
+                    plotly_obj2,
+                ],
+                [
+                    HtmlComponent(html="<p><h1>Equity Prices V3</h1>"),
+                    plotly_obj1,
+                ],
             ),
         ],
     )
@@ -355,18 +370,20 @@ def clickhooks_endpoint() -> FlapiPage:
     )
 
     return FlapiPage(
-        title="Click Hooks Demo",
+        title="Load related panels from grid clicks",
+        intro_markdown="""
+            A row click, a price click and a double-click can each load a
+            different endpoint into a named frame.
+        """,
         objects=[
-            HtmlComponent(
-                html="""<p>
+            HtmlComponent(html="""<p>
                 Single-click anywhere on a row → <code>frameA</code>
                 (top right) shows a stock summary.<br>
                 Single-click the <code>price</code> column →
                 <code>frameB</code> (bottom left) shows recent prices.<br>
                 Double-click the <code>price</code> column →
                 <code>frameC</code> (bottom right) shows a price chart.
-                </p>"""
-            ),
+                </p>"""),
             ColumnsContainer(
                 grid,
                 IframeComponent(
@@ -562,6 +579,10 @@ assert market_value(positions) == 31900
 """
     return FlapiPage(
         title="Markdown example",
+        intro_markdown="""
+            Use a **MarkdownComponent** to render a document inside a regular
+            Flapi page. The same page can include grids, forms and plots.
+        """,
         objects=[
             MarkdownComponent(text=text),
             HtmlComponent(

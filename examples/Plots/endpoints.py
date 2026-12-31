@@ -43,7 +43,7 @@ def initialize() -> None:
         MODULE_NAME,
         "Plots",
         plots_endpoint,
-        ep_description="Plotly and Matplotlib plots example.",
+        ep_description="Plot the same data with Plotly and an in-memory Matplotlib image.",
     )
 
 
@@ -80,13 +80,13 @@ def plots_endpoint() -> FlapiPage:
 
     # Return web page
     return FlapiPage(
-        title="Images Endpoint",
+        title="Interactive and static charts",
+        intro_markdown="""
+            Hover over the Plotly chart to inspect a value. The Matplotlib chart
+            below renders the same series as an image generated in memory.
+        """,
         objects=[
-            HtmlComponent(
-                html="""This endpoint shows how to display both plotly and
-                matplotlib plots.<p>
-                <h2>Plotly Plot</h2>"""
-            ),
+            HtmlComponent(html="<h2>Plotly Plot</h2>"),
             plotly_obj,
             HtmlComponent(html="<h2>Matplotlib Plot</h2>"),
             ImageComponent(encoded_image=image_base64),

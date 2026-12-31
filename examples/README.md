@@ -3,6 +3,12 @@
 Start with [app.py](app.py) for endpoint registration. Each group has an
 `endpoints.py` with an `initialize` function.
 
+Keep the short navigation label in `ep_description`. Write the instructions
+in `FlapiPage(intro_markdown=...)` alongside the handler. The example server
+links to the Python file that implements the page, including helpers such as
+`Forms/account_report.py`. Put longer guides in `static/docs/`, such as
+[the Python API walkthrough](static/docs/api.md).
+
 With the recommended `all` bundle installed, create a writable copy using
 `python -m ionbus_flapi.setup_project my_demo --example`. From `my_demo`,
 run `python app.py config/local.yaml`. The example reads files from
@@ -364,7 +370,7 @@ tree or moving the selection. This example generates prices locally.
 ### Try it
 
 1. Open the [live tree](http://127.0.0.1:5080/Example_Flapi/LiveData/live_tree).
-   Expand Growth and select AAPL. Leave Income collapsed.
+   Both branches start open. Select AAPL under Growth and collapse Income.
 2. Watch Growth and Income change every half second. Expand Income.
    Both accounts own AAPL, but Growth holds 40 shares and Income holds 15.
 3. Click **Pause**, wait a few seconds and click **Resume**. The page
@@ -437,10 +443,10 @@ in your demo copy and restart. Every AAPL tick now checks all three rows.
 ## Dynamic tree
 
 Open [Live account transfers](http://127.0.0.1:5080/Example_Flapi/LiveData/dynamic_tree)
-and expand both accounts. Select Lot 42 under Growth. Four seconds later
-it moves to Income with the selection intact. On the next tick it leaves
-the tree, clearing the selection. The following tick brings it back
-unselected. Pause for twelve seconds and watch the queue count grow.
+with both accounts expanded. Select Lot 42. Every four seconds it advances
+one step. Growth adds 10 shares, updates to 20, transfers all 20 to Income
+and removes the lot. Income starts the next cycle. Selection follows the
+lot until deletion. Pause for twelve seconds and watch the queue count grow.
 Resume applies every transfer in order. The browser may paint only the
 final state during fast replay.
 
@@ -454,13 +460,14 @@ the lot ID stays the same. For a reproducible check, run this in the demo.
 from LiveData.endpoints import transfer_rows, _stock_prices
 
 prices = dict.fromkeys(_stock_prices, 10.0)
-for step in range(3):
+for step in range(4):
     rows = transfer_rows(prices, step)
     print([r["Value"] for r in rows if not r["parent"]])
-# Growth and Income totals: [1350, 850], [1250, 950], [1250, 850]
+# Growth and Income totals: [1350, 850], [1450, 850], [1250, 1050], [1250, 850]
 ```
 
-Change the sequence in `transfer_rows` to reverse the transfer. Use the
+Set `treegrid_expand=2` to open the first two levels at initialization.
+Subsequent updates preserve branches the viewer collapses. Use the
 [original tree](#live-tree-grid) for frequent price-only messages.
 
 ## Daily positions
@@ -503,8 +510,16 @@ Each atomic gzip pickle records the revision of its input. A missing,
 damaged or mismatched file invalidates the later stages. At startup a
 usable partial result or yesterday's result allows immediate catch-up.
 After a source failure the last published result stays available. Retries
-start after five minutes and back off to at most one hour. Disk write
+start after five minutes and back off to at most one hour. The next stage
+caps the delay, so a 04:35 failure retries at 05:00 instead of 05:15.
+A background refresh checks for shutdown between stages. The next server
+can resume from the last completed checkpoint. Disk write
 errors are logged and the current calculation can still be served in memory.
+
+Use **one writer per cache directory**. Multiple server processes can repeat
+the same query and overwrite one another’s checkpoints. Atomic replacement
+protects individual files but cannot coordinate a chain of writes. Give
+each replica its own directory or designate an external producer.
 
 Only read trusted pickles. Keep the default `.flapi-cache/daily` private
 and outside the static tree. The example keeps dated files. Set a retention

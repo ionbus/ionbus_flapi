@@ -184,6 +184,7 @@ def test_markdown_and_sources(tmp_path, monkeypatch):
     flapi.initialize({"app_type": "fastapi", "proxy_prefix": "Demo"})
     routing.ROUTING_PROVIDER.example_sources = ExampleSources(project)
     handler = runpy.run_path("Layout/endpoints.py")["markdown_endpoint"]
+    handler.__module__ = "Layout.endpoints"
     flapi.register_endpoint(
         "Layout", "Markdown Endpoint", handler, ep_description="Demo"
     )
@@ -204,6 +205,7 @@ def test_markdown_and_sources(tmp_path, monkeypatch):
     assert f'href="{api_guide}"' in index
     assert 'href="api.md"' in guide.text
     assert "APIs/client.ipynb" in client.get(api_guide).text
+    assert api_guide in index.split("<h2>API Endpoints")[1]
     assert "<h3>APIs" not in index
     assert index.count("<h2>API Endpoints") == 1
     assert index.count("/Demo/APIs/mirror") == 1
@@ -213,6 +215,25 @@ def test_markdown_and_sources(tmp_path, monkeypatch):
     assert index.count('target="GitHub"') == 4
     assert 'rel="noopener' not in heading
     assert 'rel="noreferrer' not in heading
+    check_page_themes(client, report_url, heading, index)
+
+
+def test_split_handler_links(tmp_path, monkeypatch):
+    project = tmp_path / "demo"
+    mock_release(monkeypatch, "1.2.0.0")
+    example.create_example(project)
+    sources = ExampleSources(project)
+    sources.register_page(
+        "/Demo/Forms/AccountReport", "Forms.account_report", "Filter A & B"
+    )
+    intro = sources.page_intro("/Demo/Forms/AccountReport/")
+    assert "Filter A &amp; B" in intro
+    assert "/blob/1.2.0.0/examples/Forms/account_report.py" in intro
+    assert 'target="GitHub"' in intro
+    assert not sources.page_intro("/Demo/Forms/Unknown")
+
+
+def check_page_themes(client, report_url, heading, index):
     for theme in ["light", "dark", "system"]:
         client.cookies.set("flapi_theme", theme)
         response = client.get(report_url)
@@ -220,13 +241,15 @@ def test_markdown_and_sources(tmp_path, monkeypatch):
         body = response.text
         assert body.count('id="flapi-markdown-style"') == 1
         assert "<table>" in body and "<blockquote>" in body
+        assert "/blob/1.2.0.0/examples/Layout/endpoints.py" in body
+        assert body.index("example-intro") < body.index("<table>")
         assert ("--md-text: #e6edf3" in body) == (theme != "light")
         assert ("@media (prefers-color-scheme: dark)" in body) == (
             theme == "system"
         )
         for ref in ["main", "1.2.0.0"]:
             path = f"/blob/{ref}/examples/Layout/endpoints.py"
-            assert path not in body and path in heading
+            assert body.count(path) == 1 and path in heading
             assert index.count(path) == 1
 
 

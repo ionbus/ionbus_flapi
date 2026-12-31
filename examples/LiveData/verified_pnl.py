@@ -80,6 +80,11 @@ class VerifiedPnL:
             )
             page = FlapiPage(
                 title="Verified P&amp;L — simulated positions",
+                intro_markdown="""
+                    The browser compares a checksum of the full grid with the
+                    server’s expected state. Try the simulated bad update to see
+                    how a mismatch is reported.
+                """,
                 objects=[grid, HtmlComponent(_TRY_IT)],
                 stream=(self.manager, "verified_pnl"),
             )

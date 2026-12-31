@@ -12,6 +12,7 @@ from uuid import uuid4
 
 import pandas as pd
 
+from ionbus_flapi import is_shutting_down
 from ionbus_utils.cache_utils import cache_filename, save_cache
 
 LOG = logging.getLogger(__name__)
@@ -114,10 +115,12 @@ class DailyData:
         self.snapshot: Snapshot | None = None
         self.failures = 0
 
-    def initialize_data(self) -> datetime:
+    def initialize_data(self) -> datetime | None:
         now = self.clock()
         try:
             result = self._advance(now)
+            if result is None:
+                return None
         except Exception:
             # Cold startup needs usable data. A running server can keep its
             # last good snapshot and try again without a tight retry loop.
@@ -126,8 +129,11 @@ class DailyData:
             LOG.exception("Daily refresh failed")
             self.failures += 1
             delay = min(60, 5 * 2 ** min(self.failures - 1, 4))
+            failed_at = self.clock()
+            boundary = schedule(failed_at)[2]
             retry = datetime.fromtimestamp(
-                self.clock().timestamp() + delay * 60, now.tzinfo
+                min(failed_at.timestamp() + delay * 60, boundary.timestamp()),
+                now.tzinfo,
             )
             result = Snapshot(
                 self.snapshot.frame,
@@ -140,7 +146,7 @@ class DailyData:
             self.snapshot = result
         return result.next_run
 
-    def _advance(self, now: datetime) -> Snapshot:
+    def _advance(self, now: datetime) -> Snapshot | None:
         day, due, following = schedule(now)
         frame = self.snapshot.frame if self.snapshot else None
         if frame is None:
@@ -168,6 +174,9 @@ class DailyData:
         rebuilt = []
         saved = True
         for hour in range(completed + 1, due + 1):
+            # Finish the current checkpoint before honoring shutdown.
+            if self.snapshot is not None and is_shutting_down():
+                return None
             name = STAGES[hour]
             frame = build(day, hour, frame)
             rebuilt.append(name)

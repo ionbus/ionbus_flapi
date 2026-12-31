@@ -70,15 +70,15 @@ def account_report() -> FlapiPage:
         submit="Apply filters",
     )
     page = FlapiPage(
-        title="Account report",
-        objects=[
-            HtmlComponent(
-                "<p>Choose an account and an inclusive date range. "
-                "Both grids and the chart use the same simulated daily "
-                "P&amp;L in US dollars.</p>"
-            ),
-            form,
-        ],
+        title="One form, three linked views",
+        intro_markdown="""
+            One GET form filters a DataFrame once for two grids and a chart.
+            Select **Growth** from January 5 through 7, 2026 and click **Apply filters**.
+            The six detail rows, totals by symbol and daily bars each add up to $170.
+            Switch to **Income** and watch all three views change together.
+            Bookmark the URL to reopen that selection.
+        """,
+        objects=[form],
     )
     if account not in accounts or start not in dates or end not in dates:
         page.add(HtmlComponent("<p>Choose a listed account and dates.</p>"))
@@ -126,6 +126,11 @@ def account_report() -> FlapiPage:
     )
     net = daily.sum()
     amount = f"-${-net:,}" if net < 0 else f"${net:,}"
+    widths = {
+        "Date": {"width": 130},
+        "Symbol": {"width": 110},
+        "PnL": {"width": 110},
+    }
     page.add_many(
         [
             HtmlComponent(
@@ -137,12 +142,15 @@ def account_report() -> FlapiPage:
                     FrameComponent(
                         frame=rows,
                         name="Positions",
+                        format_dict=widths,
                         grid_height=260 if len(rows) > 8 else None,
                     ),
                 ],
                 [
                     HtmlComponent("<h3>Totals by symbol</h3>"),
-                    FrameComponent(frame=summary, name="BySymbol"),
+                    FrameComponent(
+                        frame=summary, name="BySymbol", format_dict=widths
+                    ),
                 ],
                 column_desc="repeat(auto-fit, minmax(min(100%, 360px), 1fr))",
             ),

@@ -221,6 +221,11 @@ class SharedGrid:
             return str(
                 FlapiPage(
                     title="Shared positions",
+                    intro_markdown="""
+                        Edit the same quantity from two sessions. The second
+                        editor can see who changed the value and resolve the
+                        conflict.
+                    """,
                     stream=(self.manager, store),
                     objects=[intro, grid],
                 )

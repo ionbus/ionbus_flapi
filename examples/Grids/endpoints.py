@@ -170,8 +170,7 @@ def initialize() -> None:
         MODULE_NAME,
         "DataFrame",
         dataframe_endpoint,
-        ep_description="""Example showing a dataframe with some formatting and
-        other functionality.""",
+        ep_description="Format columns and sort a pandas DataFrame.",
     )
 
     register_endpoint(
@@ -185,23 +184,21 @@ def initialize() -> None:
         MODULE_NAME,
         "ColorGrid",
         color_grid_endpoint,
-        ep_description="""Example showing a grid with some cells colored based
-        on their value.""",
+        ep_description="Color cells using value and status rules.",
     )
 
     register_endpoint(
         MODULE_NAME,
         "TreeGrid",
         treegrid_endpoint,
-        ep_description="""Example showing a tree grid with some formatting and
-        other functionality.""",
+        ep_description="Build a tree from row IDs and parent IDs.",
     )
 
     register_endpoint(
         MODULE_NAME,
         "PositionsGrid",
         positions_endpoint,
-        ep_description="""Example showing fake positions as a tree grid.""",
+        ep_description="Roll positions into a filterable hierarchy with subtotals.",
     )
 
 
@@ -225,6 +222,10 @@ def saved_settings() -> FlapiPage:
     )
     return FlapiPage(
         title="Saved grid settings",
+        intro_markdown="""
+            A named grid saves its display preferences in this browser. Change
+            the view and reload to see what persists.
+        """,
         objects=[
             HtmlComponent(
                 "<p>Drag Date to the left, resize Desk and show Reference "
@@ -266,12 +267,17 @@ def freeze_panes_endpoint() -> FlapiPage:
     }
     return FlapiPage(
         title="Freeze Panes",
+        intro_markdown="""
+            Scroll in both directions. The first column stays pinned while the
+            header row keeps each number aligned with its column label.
+        """,
         objects=[
-            HtmlComponent(html=(
-                "<p>Swipe with two fingers inside the grid or hold Shift while "
-                "scrolling to move sideways. The column letters "
-                "stay at the top and the row names stay on the left.</p>"
-            )),
+            HtmlComponent(
+                html=(
+                    "<p>Swipe with two fingers inside the grid or hold Shift while "
+                    "scrolling to move sideways.</p>"
+                )
+            ),
             grid,
         ],
     )
@@ -322,7 +328,12 @@ def dataframe_endpoint() -> FlapiPage:
         "MSFT": {"width": 90, "cellsformat": "D2"},
     }
     return FlapiPage(
-        title="Data Frame Endpoint",
+        title="Format a DataFrame",
+        intro_markdown="""
+            Start with a pandas DataFrame. Column definitions control the
+            labels, widths and numeric formats while the grid handles sorting
+            and filtering.
+        """,
         objects=[
             HtmlComponent(
                 html="""This page is an example of how to display a dataframe.
@@ -382,7 +393,11 @@ def color_grid_endpoint() -> FlapiPage:
     ]
 
     return FlapiPage(
-        title="Color Grid Endpoint",
+        title="Conditional cell formatting",
+        intro_markdown="""
+            Compare positive and negative numbers with the status column. Rules
+            can color a single value or flag other cells in the same row.
+        """,
         objects=[
             HtmlComponent(
                 html="""This page is an example of how to display a grid with
@@ -432,7 +447,7 @@ def treegrid_endpoint() -> FlapiPage:
         frame=frame,
         treegrid_key="id",
         treegrid_parent="parent",
-        treegrid_expand=1,
+        treegrid_expand=2,
         sortable=True,
     )
     frame_ject.format_dict = {
@@ -443,12 +458,12 @@ def treegrid_endpoint() -> FlapiPage:
         "offset_pct": {"width": 90, "cellsformat": "P2"},
     }
     return FlapiPage(
-        title="Tree Grid Endpoint",
+        title="Parent and child rows",
+        intro_markdown="""
+            Each row has an **id** and a **parent**. Collapse a region to hide
+            its children while keeping its total visible.
+        """,
         objects=[
-            HtmlComponent(
-                html="""This page is an example of how to display a dataframe
-            with a hierarchy.<p>"""
-            ),
             frame_ject,
         ],
     )
@@ -588,13 +603,19 @@ USym.str.contains("[AB]")
 """
 
     return FlapiPage(
-        title="Position Grid Endpoint",
+        title="Group positions and calculate subtotals",
+        intro_markdown="""
+            Change the grouping to recalculate subtotals. Expand a branch to
+            trace a total back to its individual positions.
+        """,
         objects=[
             MarkdownComponent(text=markdown_string),
             form,
-            HtmlComponent(html=f"""<P>Query used: <tt>{query}</tt>""")
-            if query.strip()
-            else None,
+            (
+                HtmlComponent(html=f"""<P>Query used: <tt>{query}</tt>""")
+                if query.strip()
+                else None
+            ),
             frame_ject,
             MarkdownComponent(text=query_examples),
         ],

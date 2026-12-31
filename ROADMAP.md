@@ -28,6 +28,11 @@ Show a 7 a.m. restart using data prepared by the previous process. Exercise
 a cold start, a partial cache and daily rollover without delaying unrelated
 callbacks.
 
+For step 19, use one writer per persistent cache directory. Allow enough
+startup time for a cold build before the supervisor checks readiness.
+It runs before the port opens and before Flapi installs shutdown handlers.
+Verify that a background shutdown saves the active stage and skips the next.
+
 ## Earlier development order
 
 | Done | Step | Work |

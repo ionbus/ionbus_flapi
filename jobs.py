@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import logging
-import secrets
 import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
+
+from ionbus_utils.general import timestamped_unique_id
 
 
 class JobError(Exception):
@@ -71,7 +72,7 @@ class JobStore:
     ) -> str:
         if not isinstance(owner, str) or not owner.strip():
             raise ValueError("An owner is required")
-        job_id = secrets.token_urlsafe(18)
+        job_id = timestamped_unique_id()
         key = owner, job_id
         with self._lock:
             if self._stopping:

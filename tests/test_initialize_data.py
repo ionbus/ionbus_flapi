@@ -164,3 +164,14 @@ def test_single_future_successor():
     assert len(timer.pending()) == 1
     assert timer.use_timezones is True
     call.assert_called_once_with()
+
+
+def test_invalid_successor_stops_and_names_group(caplog):
+    callback = Mock(side_effect=[PAST, "tomorrow"])
+    flapi.register_endpoint_group(None, "Equities", initialize_data=callback)
+    timer = ThreadManager.get(NAME)
+    assert timer.join(3)
+    assert not timer.pending()
+    assert timer.status.failures == 1
+    assert "Equities.initialize_data failed. No further calls" in caplog.text
+    assert "must return a datetime or None" in caplog.text

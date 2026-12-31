@@ -39,7 +39,7 @@ def initialize() -> None:
     )
 
 
-def initialize_data() -> datetime:
+def initialize_data() -> datetime | None:
     """Compute what is due before starting the independent quotes worker."""
     first = _report.snapshot is None
     following = _report.initialize_data()
@@ -56,7 +56,10 @@ def refresh_quotes() -> None:
     global _quotes  # noqa: PLW0603
     now = _report.clock()
     move = (now.minute // 5) * 0.05
-    prices = [round(price + move, 2) for price in (185.25, 415.5, 178.75)]
+    base = {"AAPL": 185.25, "MSFT": 415.5, "AMZN": 178.75}
+    prices = {
+        symbol: round(price + move, 2) for symbol, price in base.items()
+    }
     with _report.lock:
         _quotes = now, prices
 
@@ -65,7 +68,7 @@ def positions() -> FlapiPage:
     with _report.lock:
         snapshot = _report.snapshot
         tick, prices = _quotes
-    frame = snapshot.frame.assign(Quote=prices)
+    frame = snapshot.frame.assign(Quote=snapshot.frame.Symbol.map(prices))
     frame["LiveValue"] = (frame.Shares * frame.Quote).round(2)
     hour = frame.attrs["hour"]
     details = f"""
@@ -84,6 +87,11 @@ def positions() -> FlapiPage:
     LiveValue uses the latest quote.</p>"""
     return FlapiPage(
         title="Daily positions",
+        intro_markdown="""
+            The server resumes a chain of daily calculations from saved
+            checkpoints. Compare the daily close with quotes refreshed
+            independently every five minutes.
+        """,
         objects=[
             HtmlComponent(details),
             FrameComponent(frame, name="DailyPositions"),

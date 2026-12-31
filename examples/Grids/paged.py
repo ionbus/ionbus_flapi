@@ -109,6 +109,10 @@ def paged_orders():
         )
     return FlapiPage(
         title="Server-paged orders",
+        intro_markdown="""
+            Sort a column or change pages. Python processes 100,000 orders and
+            sends only the requested rows to the browser.
+        """,
         objects=[
             HtmlComponent(
                 "<p>Choose West to see 25,000 of 100,000 orders. "

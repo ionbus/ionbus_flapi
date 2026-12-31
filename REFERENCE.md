@@ -107,11 +107,18 @@ from ionbus_flapi import FlapiPage
 
 page = FlapiPage(
     title="My Page",
+    intro_markdown="Select a **ticker** to filter the report.",
     objects=[...],           # List of components or strings
     theme_toggle=True,       # Show theme toggle button
     refresh_in_seconds=30,   # Auto-refresh interval
 )
 ```
+
+Use `intro_markdown` for a short explanation below the title and above any
+stream controls. Flapi removes common indentation and applies the page theme.
+Keep this trusted text alongside the handler. Markdown accepts raw HTML,
+so keep untrusted request values out of it. Use a separate Markdown file
+for a longer guide. The short `ep_description` remains the navigation label.
 
 ### Components
 
@@ -1022,6 +1029,14 @@ logged and stops this callback chain. If you have usable data, keep it and
 return a future retry time. Repeatedly returning an overdue timestamp will
 run continuously. See the [daily example](examples/README.md#daily-positions)
 for a single immediate catch-up, retry delays and atomic file replacement.
+
+When a recurring chain stops unexpectedly, the log names the group.
+For a registered timer, inspect `ThreadManager.get("Equities.initialize_data").status`
+from `ionbus_utils.threading_utils` for failures and the last error.
+A startup callback that returns `None` creates no timer. A cold load runs
+before the server binds its port and installs its normal shutdown handlers.
+During background work check `is_shutting_down()` between expensive stages
+and return `None` to leave completed checkpoints available for the next run.
 
 ## Server Shutdown
 

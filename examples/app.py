@@ -50,14 +50,6 @@ def register_examples() -> None:
         DailyData.endpoints.HTML_DESCRIPTION,
         initialize_data=DailyData.endpoints.initialize_data,
     )
-    if get_flapi().supports_dash:
-        import Dash.endpoints
-
-        register_endpoint_group(
-            Dash.endpoints.initialize,
-            Dash.endpoints.MODULE_NAME,
-            Dash.endpoints.HTML_DESCRIPTION,
-        )
     register_endpoint_group(
         Forms.endpoints.initialize,
         Forms.endpoints.MODULE_NAME,
@@ -83,6 +75,14 @@ def register_examples() -> None:
         Plots.endpoints.MODULE_NAME,
         Plots.endpoints.HTML_DESCRIPTION,
     )
+    if get_flapi().supports_dash:
+        import Dash.endpoints
+
+        register_endpoint_group(
+            Dash.endpoints.initialize,
+            Dash.endpoints.MODULE_NAME,
+            Dash.endpoints.HTML_DESCRIPTION,
+        )
 
 
 if __name__ == "__main__":

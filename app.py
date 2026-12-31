@@ -464,6 +464,20 @@ def _index_heading(title: str, is_example: bool) -> str:
     return heading
 
 
+def _guide_url(filename: str) -> str:
+    from ionbus_flapi.file_host import has_static_file
+
+    path = f"docs/{filename}"
+    if get_config("serve_markdown", True) and has_static_file(path):
+        return escape(prepare_url(f"/markdown/{path}"))
+    return ""
+
+
+def _api_guide() -> str:
+    url = _guide_url("api.md")
+    return f'<p><a href="{url}">Call the APIs from Python</a></p>' if url else ""
+
+
 def _index_intro(backend: str, username: str | None, sources) -> str:
     html = ""
     index_body = get_config("index_body")
@@ -476,24 +490,13 @@ def _index_intro(backend: str, username: str | None, sources) -> str:
         html += f"<div>{body}</div><hr>\n"
 
     if sources:
-        from ionbus_flapi.file_host import has_static_file
-
-        if get_config("serve_markdown", True) and has_static_file(
-            "docs/README.md"
-        ):
-            guide = escape(prepare_url("/markdown/docs/README.md"))
+        if guide := _guide_url("README.md"):
             html += (
                 f'<p><a href="{guide}">Explore the example server</a> · '
                 "This guide is a Markdown file. Flapi renders it directly "
                 "from <code>static/docs/README.md</code>.</p>"
             )
-        if get_config("serve_markdown", True) and has_static_file(
-            "docs/api.md"
-        ):
-            api_guide = escape(prepare_url("/markdown/docs/api.md"))
-            html += (
-                f'<p><a href="{api_guide}">Call the APIs from Python</a></p>'
-            )
+        html += _api_guide()
         html += sources.introduction()
     return html
 
@@ -617,6 +620,8 @@ def _index_page() -> str:
     if URLreg.api_docs:
         suffix = f" &nbsp; {api_links}" if api_links else ""
         html += f"<h2>API Endpoints{suffix}</h2>\n"
+        if sources:
+            html += _api_guide()
         html += "<table border='1' cellpadding='8'>\n"
         html += "<tr><th>Endpoint</th><th>Description</th></tr>\n"
         for endpoint, doc in URLreg.api_docs.items():

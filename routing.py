@@ -545,9 +545,15 @@ def register_endpoint(
         show_in_dropdown: Set False to hide from jump_to dropdown.
         use_trailing_slash: If True, requires trailing slash.
     """
+    name = SPACE_RE.sub("_", name)
+    sources = get_example_sources()
+    if sources and ep_description:
+        sources.register_page(
+            prepare_route(group, name), func.__module__, ep_description
+        )
     return ROUTING_PROVIDER.register_endpoint(
         group,
-        SPACE_RE.sub("_", name),
+        name,
         func,
         *args,
         ep_description=ep_description,
@@ -594,7 +600,7 @@ def register_endpoint_group(
             # Keep the original best-effort policy for route-only groups.
             if initialize_data is not None:
                 raise
-            logger.info(
+            logger.warning(
                 f"Failed to initialize endpoint group: {group_name}\n"
                 f"{exception_to_string(e)}"
             )

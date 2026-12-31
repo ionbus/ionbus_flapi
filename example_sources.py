@@ -103,6 +103,7 @@ class ExampleSources:
     """Keep copied examples tied to their original release across upgrades."""
 
     def __init__(self, project: Path):
+        self.pages: dict[str, tuple[str, str]] = {}
         self.versions = None
         self.tag = None
         self.tagged = None
@@ -122,31 +123,59 @@ class ExampleSources:
             )
         self.bundled = {
             module.relative_to(EXAMPLES).as_posix()
-            for module in EXAMPLES.glob("*/endpoints.py")
+            for module in EXAMPLES.glob("*/*.py")
         }
 
     def section_links(self, group: str) -> str:
         """Link to the registration file once per homepage section."""
-        path = f"{group}/endpoints.py"
+        return self.file_links(f"{group}/endpoints.py")
+
+    def register_page(
+        self, address: str, module: str, description: str
+    ) -> None:
+        """Record the handler file, including examples split across modules."""
+        parts = module.split(".")
+        if len(parts) < 2:
+            return
+        path = "/".join(parts[-2:]) + ".py"
+        if path in self.bundled or path in (self.versions or {}):
+            self.pages[address.rstrip("/")] = (path, description)
+
+    def page_intro(self, address: str, *, summary: bool = True) -> str:
+        page = self.pages.get(address.rstrip("/"))
+        if not page:
+            return ""
+        path, description = page
+        links = self.file_links(path)
+        if not links:
+            return ""
+        lead = f"{escape(description)}<br>" if summary else ""
+        return f'<p class="example-intro">{lead}Source · {escape(path)} · {links}</p>'
+
+    def file_links(self, path: str) -> str:
+        refs = self.file_refs(path)
+        if not refs:
+            return ""
+        links = [
+            f'<a href="{url}" target="GitHub" referrerpolicy="no-referrer">{ref}</a>'
+            for ref, url in refs
+        ]
+        return "<small>GitHub · " + " · ".join(links) + "</small>"
+
+    def file_refs(self, path: str) -> list[tuple[str, str]]:
         tag = self.tag
         if self.versions is not None:
             if path not in self.versions:
-                return ""
+                return []
             tag = self.versions[path].get("version")
         elif self.tagged is not None and path not in self.tagged:
             tag = None
         refs = ["main"] if path in self.bundled else []
         if isinstance(tag, str) and re.fullmatch(r"[0-9]+(?:\.[0-9]+)+", tag):
             refs.insert(0, tag)
-        if not refs:
-            return ""
-        # noopener and noreferrer would treat the named target as _blank.
-        links = [
-            f'<a href="{_REPO}/{ref}/examples/{quote(path)}" '
-            f'target="GitHub" referrerpolicy="no-referrer">{ref}</a>'
-            for ref in refs
+        return [
+            (ref, f"{_REPO}/{ref}/examples/{quote(path)}") for ref in refs
         ]
-        return "<small>GitHub · " + " · ".join(links) + "</small>"
 
     def introduction(self) -> str:
         version = __version__ if __version__ != "0.0.0" else "development"
