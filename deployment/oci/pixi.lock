@@ -325,13 +325,13 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/werkzeug-3.1.9-pyh5ded981_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-4.1.2-pyh5ded981_0.conda
       - conda: https://conda.anaconda.org/ionbus/noarch/ionbus-build-1.1.0.0-py_0.conda
-      - conda: https://conda.anaconda.org/ionbus/noarch/ionbus-flapi-1.4.0.0-py_0.conda
-      - conda: https://conda.anaconda.org/ionbus/noarch/ionbus-flapi-all-1.4.0.0-0.conda
-      - conda: https://conda.anaconda.org/ionbus/noarch/ionbus-flapi-fastapi-1.4.0.0-0.conda
-      - conda: https://conda.anaconda.org/ionbus/noarch/ionbus-flapi-flask-1.4.0.0-0.conda
-      - conda: https://conda.anaconda.org/ionbus/noarch/ionbus-flapi-flask-dash-1.4.0.0-0.conda
-      - conda: https://conda.anaconda.org/ionbus/noarch/ionbus-flapi-robyn-1.4.0.0-0.conda
-      - conda: https://conda.anaconda.org/ionbus/noarch/ionbus-utils-1.5.2.0-py_0.conda
+      - conda: https://conda.anaconda.org/ionbus/noarch/ionbus-flapi-1.5.0.0-py_0.conda
+      - conda: https://conda.anaconda.org/ionbus/noarch/ionbus-flapi-all-1.5.0.0-0.conda
+      - conda: https://conda.anaconda.org/ionbus/noarch/ionbus-flapi-fastapi-1.5.0.0-0.conda
+      - conda: https://conda.anaconda.org/ionbus/noarch/ionbus-flapi-flask-1.5.0.0-0.conda
+      - conda: https://conda.anaconda.org/ionbus/noarch/ionbus-flapi-flask-dash-1.5.0.0-0.conda
+      - conda: https://conda.anaconda.org/ionbus/noarch/ionbus-flapi-robyn-1.5.0.0-0.conda
+      - conda: https://conda.anaconda.org/ionbus/noarch/ionbus-utils-1.6.0.0-py_0.conda
 packages:
 - conda: https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-20_gnu.conda
   build_number: 20
@@ -4964,11 +4964,11 @@ packages:
   license: MIT
   size: 85692
   timestamp: 1797977286072
-- conda: https://conda.anaconda.org/ionbus/noarch/ionbus-flapi-1.4.0.0-py_0.conda
-  sha256: f2bde0120867ac30b05066f39b296390fad31ef4eaacac234383f0161fd96ec8
-  md5: 7f3bbd71a385f39124453a8bbc86374e
+- conda: https://conda.anaconda.org/ionbus/noarch/ionbus-flapi-1.5.0.0-py_0.conda
+  sha256: 0743e5a96392c7ba3667867b9e6897d5a44653d3cac59fc8659525959827562c
+  md5: e8838870d3c1430c4a8aed9fd27c56cb
   depends:
-  - ionbus-utils
+  - ionbus-utils >=1.6.0.0
   - markdown >=3.0.0
   - pandas >=1.5.0
   - plotly >=5.0.0
@@ -4977,57 +4977,57 @@ packages:
   - pyyaml >=6.0.0
   license: MIT
   license_family: MIT
-  size: 1529457
-  timestamp: 1798656143284
-- conda: https://conda.anaconda.org/ionbus/noarch/ionbus-flapi-all-1.4.0.0-0.conda
-  sha256: d70102037cc6860dd0ae01de87d659143dd1628673d01a05548bb43e5a39a56b
-  md5: b178f86d7115b3a0c7e8da82c8f617db
+  size: 1588616
+  timestamp: 1798742371340
+- conda: https://conda.anaconda.org/ionbus/noarch/ionbus-flapi-all-1.5.0.0-0.conda
+  sha256: 5db2f468f60d39b65f879b998b42b7ed31adde62b624ecd4f8817d1100781900
+  md5: 06c2ff8649c8b18082467cc15e50981b
   depends:
   - a2wsgi >=1.10.0
-  - ionbus-flapi-fastapi 1.4.0.0 0
-  - ionbus-flapi-flask-dash 1.4.0.0 0
+  - ionbus-flapi-fastapi 1.5.0.0 0
+  - ionbus-flapi-flask-dash 1.5.0.0 0
   - matplotlib
   - openpyxl >=3.1
-  size: 8973
-  timestamp: 1798656145346
-- conda: https://conda.anaconda.org/ionbus/noarch/ionbus-flapi-fastapi-1.4.0.0-0.conda
-  sha256: 2550e53a447fd88a8f92b0c8f3091261ee98b8fc5257dae0797b58f01c4b9129
-  md5: a1657f1ab1e174198192a005a033b257
+  size: 8980
+  timestamp: 1798742373479
+- conda: https://conda.anaconda.org/ionbus/noarch/ionbus-flapi-fastapi-1.5.0.0-0.conda
+  sha256: 41ba825d55dd9452f51a7f99b56c4c98eeec5f47df330cf9f7673714f6bc38b9
+  md5: 9a55021d3e63cc317e13f18d69960da5
   depends:
   - fastapi >=0.100.0
-  - ionbus-flapi 1.4.0.0 py_0
+  - ionbus-flapi 1.5.0.0 py_0
   - python-multipart >=0.0.6
   - uvicorn >=0.20.0
-  size: 8956
-  timestamp: 1798656144707
-- conda: https://conda.anaconda.org/ionbus/noarch/ionbus-flapi-flask-1.4.0.0-0.conda
-  sha256: bc2d9f43d3aceb7b90e04352c72676b6e0d2834ea0176620a0e6768905c9262d
-  md5: 9d74794d85ac3f570012eeb2d01287a7
+  size: 8955
+  timestamp: 1798742372839
+- conda: https://conda.anaconda.org/ionbus/noarch/ionbus-flapi-flask-1.5.0.0-0.conda
+  sha256: 9adfd84cde19c2a4aed5c4f41a02de7346635a5656b1ef0c72371231a3517872
+  md5: 245bc2a993a7cf3bfdeb6924b06bbc0f
   depends:
   - flask >=3.0.0
-  - ionbus-flapi 1.4.0.0 py_0
+  - ionbus-flapi 1.5.0.0 py_0
   - waitress >=2.0.0
-  size: 8934
-  timestamp: 1798656144879
-- conda: https://conda.anaconda.org/ionbus/noarch/ionbus-flapi-flask-dash-1.4.0.0-0.conda
-  sha256: 2d23253af771fbbc58e2d9e31b7139a0330d88f6880a18e8e90c1146e44ec8cd
-  md5: 48e58c357f145435a53819989fcbbb0b
+  size: 8940
+  timestamp: 1798742372998
+- conda: https://conda.anaconda.org/ionbus/noarch/ionbus-flapi-flask-dash-1.5.0.0-0.conda
+  sha256: 4454a9f563dc5b0b9877648ed6269fe48e687789ba6e087479e307d32f3de5da
+  md5: 0785559d63d011aa6cbcaecc361d2934
   depends:
   - dash >=2.0.0
-  - ionbus-flapi-flask 1.4.0.0 0
-  size: 8952
-  timestamp: 1798656145192
-- conda: https://conda.anaconda.org/ionbus/noarch/ionbus-flapi-robyn-1.4.0.0-0.conda
-  sha256: fc5c54a6e9ef7d65b0571a260fd93fbc532de7facbdb852cf39b31e22cb81fac
-  md5: 03a7fb83456358dc85e8f324c052cea3
+  - ionbus-flapi-flask 1.5.0.0 0
+  size: 8948
+  timestamp: 1798742373316
+- conda: https://conda.anaconda.org/ionbus/noarch/ionbus-flapi-robyn-1.5.0.0-0.conda
+  sha256: 4c8eb7bf80be57a7deda7709864097d626d154ad4f1d212cd9af2791f11925c6
+  md5: 54abd029c4c753a7b339a4c95be4a629
   depends:
-  - ionbus-flapi 1.4.0.0 py_0
+  - ionbus-flapi 1.5.0.0 py_0
   - robyn >=0.88.0,<0.89
-  size: 8788
-  timestamp: 1798656145041
-- conda: https://conda.anaconda.org/ionbus/noarch/ionbus-utils-1.5.2.0-py_0.conda
-  sha256: ba5f473b37069c7ecf5fa0abe06877aa9aa2c552bd7de2b7f59df0926668b0d0
-  md5: 20ccca1565013d114b86764ed4b90c0e
+  size: 8802
+  timestamp: 1798742373157
+- conda: https://conda.anaconda.org/ionbus/noarch/ionbus-utils-1.6.0.0-py_0.conda
+  sha256: 0207de60290c87ea17d20173a9718bc3c536a7c01325e136000128ea7a36a288
+  md5: 31f7f0e80ddf3c86230b0f1f963319b2
   depends:
   - backports.strenum >=0.4.1
   - cryptography >=44.0
@@ -5046,5 +5046,5 @@ packages:
   - typing_extensions >=4.7.1
   license: MIT
   license_family: MIT
-  size: 87053
-  timestamp: 1797978087888
+  size: 292367
+  timestamp: 1798734026666

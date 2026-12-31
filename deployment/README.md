@@ -58,7 +58,7 @@ and installs the Linux x86-64 packages. On Apple Silicon, the final
 stage and the smoke test still use AMD64 emulation.
 
 ```sh
-version=1.4.0.0
+version=1.5.0.0
 image="localhost/flapi-demo:$version"
 archive="flapi-demo-$version-linux-amd64.tar"
 builder=linux/arm64  # Use linux/amd64 on an x86-64 builder.
@@ -76,14 +76,14 @@ podman run --rm --platform linux/amd64 -p 127.0.0.1:15050:5050 "$image"
 
 Confirm the reported version matches the tag. For a Linux destination,
 copy both the archive and checksum together and run
-`sha256sum -c flapi-demo-1.4.0.0-linux-amd64.tar.sha256` in their directory.
+`sha256sum -c flapi-demo-1.5.0.0-linux-amd64.tar.sha256` in their directory.
 Keep the previous image available until the new server passes the checks.
 
 Alternatively, use Docker Buildx with a builder supporting OCI export.
 
 ```sh
 mkdir -p ../../dist/oci
-docker buildx build --platform linux/amd64 --provenance=false --output type=oci,dest=../../dist/oci/flapi-demo-1.4.0.0-linux-amd64.tar .
+docker buildx build --platform linux/amd64 --provenance=false --output type=oci,dest=../../dist/oci/flapi-demo-1.5.0.0-linux-amd64.tar .
 ```
 
 Open the [local example](http://127.0.0.1:15050/Example_Flapi/). Standalone
@@ -94,10 +94,22 @@ The app runs as UID 10001 and writes its example state in
 `/srv/demo/.flapi-cache`. Mount a writable volume there to retain state
 across replacements.
 
-To upgrade Flapi, update both Flapi dependencies together in `pixi.toml`,
-run `pixi lock` in this directory, and review the lockfile changes.
-Keep the Dockerfile, manifest, lockfile and these instructions together
-in Git. Leave the large archives in `dist/oci/` outside Git.
+### Release checklist
+
+1. **Before tagging**, set both Flapi pins in `deployment/oci/pixi.toml`
+   to the planned release. Update the version and archive names above.
+   Include these changes in the release commit so the tag requests the
+   same version of Flapi.
+2. **After Conda publication**, run `pixi lock` from `deployment/oci/` and
+   review the resolved versions. A checkout of a tag created before
+   publication needs this step because the new packages were unavailable
+   when its lockfile was written. Run `pixi lock --check` before building.
+3. Commit the resolved lockfile and test the image against the published
+   packages. Leave the archives in `dist/oci/` outside Git.
+
+For 1.5.0.0 the recipe update followed the release tag. Use the updated
+recipe on the branch for this image. The recipe at the tag still targets
+1.4.0.0.
 
 Before switching a reverse proxy to the replacement, verify the home
 page and [L2 order book](http://127.0.0.1:15050/Example_Flapi/LiveData/l2_book).
