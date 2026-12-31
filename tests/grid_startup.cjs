@@ -9,10 +9,37 @@ const cases = [
     ["LiveData/l2_book", "L2Book", "hidden"],
     ["LiveData/l2_book", "L2Book", "zero-width"],
     ["LiveData/live_tree", "Holdings", "hidden"],
+    ["LiveData/dynamic_tree", "Transfers", "visible"],
     ["Grids/SavedSettings", "OrderPreferences", "hidden"],
     ["Grids/EditPositions", "Positions", "hidden"],
     ["Grids/PagedOrders", "PagedOrders", "hidden"],
 ];
+
+// Exercise the real widget synchronously so the live feed cannot race the test.
+async function checkSnapshots(page) {
+    const result = await page.evaluate(() => {
+        const grid = $("#gridTransfers");
+        const tree = (...args) => grid.jqxTreeGrid(...args);
+        const snapshot = parent => grid.data("flapiSnapshot")([
+            {id:"Growth", parent:"", Holding:"Growth"},
+            {id:"Income", parent:"", Holding:"Income"},
+            {id:"IBM", parent:"Growth", Holding:"IBM"},
+            {id:"MSFT", parent:"Income", Holding:"MSFT"},
+            ...(parent ? [{id:"Lot42", parent, Holding:"Lot 42"}] : [])
+        ], "id");
+        snapshot("Growth");
+        tree("collapseRow", "Income");
+        snapshot("Growth");
+        const expanded = ["Growth", "Income"].map(id => !!tree("getRow", id).expanded);
+        tree("expandRow", "Income");
+        tree("selectRow", "Lot42");
+        snapshot("Income");
+        const moved = tree("getSelection").map(row => [row.id, row.parent]);
+        snapshot(null);
+        return [expanded, moved, tree("getSelection").length];
+    });
+    assert.deepEqual(result, [[true, false], [["Lot42", "Income"]], 0]);
+}
 
 async function check(browser, [path, name, layout]) {
     const page = await browser.newPage();
@@ -50,7 +77,7 @@ async function check(browser, [path, name, layout]) {
                     parent.hidden = false;
                     parent.style.width = "800px";
                 };
-                const widget = name === "Holdings" ? "jqxTreeGrid" : "jqxGrid";
+                const widget = ["Holdings", "Transfers"].includes(name) ? "jqxTreeGrid" : "jqxGrid";
                 const original = $.fn[widget];
                 $.fn[widget] = function(options, ...args) {
                     if (this[0] !== host || !options?.columns) {
@@ -86,11 +113,10 @@ async function check(browser, [path, name, layout]) {
             await page.waitForFunction(() =>
                 dataL2Book.length && $("#gridL2Book").jqxGrid("getrows").length);
         } else if (live) {
-            await page.waitForFunction(() =>
-                $("#gridHoldings").jqxTreeGrid("getRows").length > 0);
-            assert.ok(await page.evaluate(() => ["Growth", "Income"].every(
-                id => $("#gridHoldings").jqxTreeGrid("getRow", id).expanded
-            )));
+            assert.ok(await page.evaluate(name => ["Growth", "Income"].every(
+                id => $("#grid" + name).jqxTreeGrid("getRow", id).expanded
+            ), name));
+            if (name === "Transfers") await checkSnapshots(page);
         } else if (name === "Positions") {
             await page.evaluate(() =>
                 $("#gridPositions").jqxGrid("setcellvalue", 0, "Quantity", 4321));

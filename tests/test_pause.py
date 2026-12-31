@@ -773,3 +773,34 @@ assert.deepEqual(seen, [3]);
         snapshot_feed=snapshot,
         modes=EventStreamTypes.GRID | EventStreamTypes.DIV,
     )
+
+
+@pytest.mark.parametrize("depth", [0, 1, 2, 99])
+def test_tree_expansion_depth(depth):
+    grid = FrameComponent(
+        pd.DataFrame([{"id": "A", "parent": ""}]),
+        name="Branches",
+        treegrid_key="id",
+        treegrid_parent="parent",
+        treegrid_expand=depth,
+    )
+    setup = """
+const expanded = [];
+const tree = {
+    on() {}, data() {},
+    jqxTreeGrid(op, id) {
+        if (op === "getRows") return [
+            {id:"A", records:[{id:"B", records:[{id:"C"}]}]},
+            {id:"D", records:[{id:"E"}]}
+        ];
+        if (op === "expandRow") expanded.push(id);
+    }
+};
+$ = () => tree;
+$.jqx = {dataAdapter:function(source){return source;}};
+"""
+    expected = ["A", "D", "B"][: min(depth * 2, 3)]
+    run_client(
+        f"assert.deepEqual(expanded, {json.dumps(expected)});",
+        setup=setup + grid.get_document_ready_js(),
+    )

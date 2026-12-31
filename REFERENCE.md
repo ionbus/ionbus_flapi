@@ -116,6 +116,9 @@ page = FlapiPage(
 
 Use `intro_markdown` for a short explanation below the title and above any
 stream controls. Flapi removes common indentation and applies the page theme.
+The first line may start immediately after the opening quotes. Subsequent
+lines follow Python docstring indentation. Use fenced code blocks so
+indentation cleanup preserves code samples.
 Keep this trusted text alongside the handler. Markdown accepts raw HTML,
 so keep untrusted request values out of it. Use a separate Markdown file
 for a longer guide. The short `ep_description` remains the navigation label.
@@ -1378,6 +1381,13 @@ per updated trace. `MaxWidth` controls the visible time window.
 Combine types with `|`: `EventStreamTypes.GRID | EventStreamTypes.DIV`
 
 ### Dynamic trees
+
+Set `treegrid_expand=2` on a tree `FrameComponent` to open the first two
+levels of parents when the grid is first bound. The default `0` leaves
+branches collapsed. A depth beyond the last level opens the entire tree.
+Later snapshots preserve expansion and collapse choices for surviving IDs.
+New parents start collapsed. The older `expand_column` and `expand_tier`
+options do not control tree expansion.
 
 For ordinary `tree_grid` updates, missing keys are skipped. For structural
 changes send a complete snapshot including parent totals calculated from

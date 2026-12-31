@@ -105,6 +105,76 @@ Check that the book updates with automatic sizing. Preserve the deployment's
 proxy and access controls and verify sign-in and live data again through
 the external URL. Switch back to the previous upstream if either fails.
 
+### Scheduled restarts with rootless Podman
+
+On a Linux host running systemd, let a **service** own the container and
+have a **timer** restart that service. In a local Podman VM test, calling
+`podman restart` directly from a short-lived timer service left the app
+running but its published port unreachable. Check the URL through the
+published port after every restart.
+
+For a previously created, stopped container named `flapi-demo`, put these
+three files in `~/.config/systemd/user/` as the user who owns the container.
+Use a single supervisor. Do not combine these units with Compose or an
+existing service managing the same container.
+
+**flapi-demo.service**
+
+```ini
+[Unit]
+Description=Flapi example server
+
+[Service]
+ExecStart=/usr/bin/podman start -a flapi-demo
+ExecStop=/usr/bin/podman stop --time 30 flapi-demo
+TimeoutStopSec=45s
+
+[Install]
+WantedBy=default.target
+```
+
+**flapi-nightly.service**
+
+```ini
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl --user try-restart flapi-demo.service
+```
+
+**flapi-nightly.timer**
+
+```ini
+[Timer]
+OnCalendar=*-*-* 03:00:00 America/New_York
+AccuracySec=1s
+Persistent=false
+
+[Install]
+WantedBy=timers.target
+```
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now flapi-demo.service flapi-nightly.timer
+systemctl --user list-timers flapi-nightly.timer
+```
+
+The user service manager must be running at the scheduled time. A missed
+run is skipped and a manually stopped server stays stopped. Test a restart
+during a maintenance window with `systemctl --user start flapi-nightly.service`.
+Check `journalctl --user -u flapi-demo.service` and request the homepage
+through the published port. A service start alone does not establish readiness.
+
+Podman sends SIGTERM and proceeds as soon as the process exits. After
+30 seconds it sends SIGKILL if necessary. The outer 45-second timeout
+allows time for Podman itself to finish. Allow additional time for the
+new process to initialize. Live connections and in-memory jobs end.
+Give each server its own writable cache directory.
+
+This setup applies to a Podman-managed container. A Proxmox LXC created
+from an OCI archive uses the Proxmox guest lifecycle. Verify that path
+separately before scheduling restarts on a live host.
+
 ## One Compose file, two profiles
 
 Run the generator from the project containing the test accounts.

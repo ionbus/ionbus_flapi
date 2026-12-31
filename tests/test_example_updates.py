@@ -188,8 +188,13 @@ def test_markdown_and_sources(tmp_path, monkeypatch):
     flapi.register_endpoint(
         "Layout", "Markdown Endpoint", handler, ep_description="Demo"
     )
+
+    def no_module():
+        return flapi.FlapiPage(title="Still available")
+
+    no_module.__module__ = None
     flapi.register_endpoint(
-        "Layout", "Second", handler, ep_description="Second example"
+        "Layout", "Second", no_module, ep_description="Second example"
     )
     flapi.register_api_endpoint("APIs", "mirror", lambda: {})
     _register_core_routes()
@@ -202,7 +207,7 @@ def test_markdown_and_sources(tmp_path, monkeypatch):
     assert report_url == "/Demo/Layout/Markdown_Endpoint"
     index = client.get("/Demo/").text
     api_guide = "/Demo/markdown/docs/api.md"
-    assert f'href="{api_guide}"' in index
+    assert index.count(f'href="{api_guide}"') == 1
     assert 'href="api.md"' in guide.text
     assert "APIs/client.ipynb" in client.get(api_guide).text
     assert api_guide in index.split("<h2>API Endpoints")[1]
@@ -212,6 +217,12 @@ def test_markdown_and_sources(tmp_path, monkeypatch):
     assert index.count("/blob/main/examples/APIs/endpoints.py") == 1
     heading = index.split("<h3>Layout", 1)[1].split("</h3>", 1)[0]
     assert "Second example" in index
+    second = client.get("/Demo/Layout/Second")
+    assert second.status_code == 200
+    assert (
+        "Still available" in second.text
+        and "example-intro" not in second.text
+    )
     assert index.count('target="GitHub"') == 4
     assert 'rel="noopener' not in heading
     assert 'rel="noreferrer' not in heading
@@ -230,7 +241,9 @@ def test_split_handler_links(tmp_path, monkeypatch):
     assert "Filter A &amp; B" in intro
     assert "/blob/1.2.0.0/examples/Forms/account_report.py" in intro
     assert 'target="GitHub"' in intro
-    assert not sources.page_intro("/Demo/Forms/Unknown")
+    for missing in (None, 42):
+        sources.register_page("/Demo/Forms/Unknown", missing, "Unknown")
+        assert not sources.page_intro("/Demo/Forms/Unknown")
 
 
 def check_page_themes(client, report_url, heading, index):

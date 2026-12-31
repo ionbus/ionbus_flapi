@@ -5,7 +5,7 @@ FlapiPage class for building HTML pages with components.
 
 from __future__ import annotations
 
-from textwrap import dedent
+from inspect import cleandoc
 from typing import Any
 
 from ionbus_flapi.components.layout import (
@@ -238,7 +238,7 @@ class FlapiPage:
         intro_markdown: str = "",
     ):
         self.title = title
-        self.intro_markdown = dedent(intro_markdown).strip()
+        self.intro_markdown = cleandoc(intro_markdown)
         self.objects = objects or []
         self.css = css or {}
         self.theme_toggle = theme_toggle

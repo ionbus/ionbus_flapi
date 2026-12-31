@@ -41,3 +41,4 @@ provisional.
 | FL-019 | [Step 14](ROADMAP.md#flapi-15-development-order) · in review | When integrating ionbus_utils workers, prefix every module-owned worker and dedicated scheduler name with the registered module name and a dot. Build the name centrally at registration and lookup. Test that stopping `Equities.daily_data` leaves `Futures.daily_data` running and that duplicates within one module fail. | Apply to initialize_data scheduling and module shutdown alongside FL-017. |
 | FL-020 | Low | Warn if a data callback repeatedly schedules itself in the past while preserving immediate catch-up. | Steps 16–17 review. |
 | FL-021 | Low | Evaluate rollback of routes and documentation when an embedder catches a group startup failure. | Steps 16–17 review. |
+| FL-022 | Low | Check example source links behind mounts that strip the configured prefix. Cover WSGI SCRIPT_NAME and ASGI root_path before changing path matching. | 1.5 release review. |

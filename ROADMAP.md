@@ -12,7 +12,7 @@
 | ☑ | 16 | [Optional data initialization](REFERENCE.md#data-initialization) with a dedicated timer per group. |
 | ☑ | 17 | [Daily positions](examples/README.md#daily-positions), five-minute quotes and dependent caches (FL-007). |
 | ☑ | 18 | [API notebook](examples/APIs/client.ipynb) with Requests, HTTP Basic, bearer tokens and Cloudflare Access. |
-| ☐ | 19 | Verify scheduled container restarts, including early exit and supervisor timeout. |
+| ☑ | 19 | [Verify scheduled restarts](deployment/README.md#scheduled-restarts-with-rootless-podman) with early exit and supervisor timeout on local Podman. |
 
 Steps 14–15 have local subprocess coverage. Keep the supervisor responsible
 for the hard deadline. A forced shutdown endpoint (FL-018) remains deferred.
@@ -31,7 +31,28 @@ callbacks.
 For step 19, use one writer per persistent cache directory. Allow enough
 startup time for a cold build before the supervisor checks readiness.
 It runs before the port opens and before Flapi installs shutdown handlers.
-Verify that a background shutdown saves the active stage and skips the next.
+The local test used current Flapi source with ionbus-utils 1.6 in a
+disposable 1.4 image. A systemd timer triggered an early clean exit and
+a forced stop after 30 seconds in separate runs. Both restarted with a warm
+cache and served the daily page through the published port. Verify the
+published image and the Proxmox guest lifecycle separately at deployment.
+
+## 1.5 release notes
+
+- Flapi requires `ionbus-utils >= 1.6.0.0`. Endpoint groups can own workers
+  and schedule refreshes with [initialize_data](REFERENCE.md#data-initialization).
+  Flask, FastAPI and Robyn share the cooperative shutdown sequence.
+- `FlapiPage(intro_markdown=...)` renders trusted Markdown below the title.
+  Example pages with a known source file link to GitHub, including secondary
+  pages with a navigation description. The API guide includes a Python notebook.
+- `treegrid_expand` now opens the requested number of levels on initial load.
+  Existing callers that set a positive depth will see expanded branches.
+  Set it to zero for the previous collapsed view.
+- Background job IDs are longer. They include an encoded submission timestamp,
+  an underscore and a random UUID component. Anyone with the URL can infer
+  the submission time. Lookup still requires the job owner. Treat IDs as opaque.
+- Route-only group initialization failures now log at WARNING. Groups using
+  `initialize_data` propagate startup failures.
 
 ## Earlier development order
 

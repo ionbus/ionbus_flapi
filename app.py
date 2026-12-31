@@ -496,7 +496,6 @@ def _index_intro(backend: str, username: str | None, sources) -> str:
                 "This guide is a Markdown file. Flapi renders it directly "
                 "from <code>static/docs/README.md</code>.</p>"
             )
-        html += _api_guide()
         html += sources.introduction()
     return html
 

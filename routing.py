@@ -549,7 +549,9 @@ def register_endpoint(
     sources = get_example_sources()
     if sources and ep_description:
         sources.register_page(
-            prepare_route(group, name), func.__module__, ep_description
+            prepare_route(group, name),
+            getattr(func, "__module__", None),
+            ep_description,
         )
     return ROUTING_PROVIDER.register_endpoint(
         group,

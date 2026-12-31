@@ -186,3 +186,18 @@ def test_intro_markdown_precedes_content():
     )
     assert "<li>Apply</li>" in html
     assert html.count('id="flapi-markdown-style"') == 1
+
+
+def test_intro_markdown_opening_line_and_fenced_code():
+    set_config({})
+    html = str(FlapiPage(intro_markdown="""Try this:
+
+            - Select a ticker
+            - Apply
+
+            ```text
+            a code sample
+            ```"""))
+    assert "<li>Select a ticker</li>" in html
+    assert "<li>Apply</li>" in html
+    assert "<pre>" in html and "a code sample" in html

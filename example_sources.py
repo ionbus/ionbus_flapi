@@ -131,9 +131,11 @@ class ExampleSources:
         return self.file_links(f"{group}/endpoints.py")
 
     def register_page(
-        self, address: str, module: str, description: str
+        self, address: str, module: object, description: str
     ) -> None:
         """Record the handler file, including examples split across modules."""
+        if not isinstance(module, str):
+            return
         parts = module.split(".")
         if len(parts) < 2:
             return
