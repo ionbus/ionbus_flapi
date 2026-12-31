@@ -82,6 +82,22 @@ def _bundle(base_url: str, prefix: str) -> dict[str, bytes]:
             EXAMPLES / "ionbus_flapi.png"
         ).read_bytes(),
     }
+    # Quote the generated URL as a Python literal inside the notebook JSON.
+    notebook = "APIs/client.ipynb"
+    client = json.loads((EXAMPLES / notebook).read_bytes())
+    for cell in client["cells"]:
+        if cell["id"] == "settings":
+            cell["source"] = [
+                (
+                    f"local_url = {base_url!r}\n"
+                    if line.startswith("local_url = ")
+                    else line
+                )
+                for line in cell["source"]
+            ]
+    files[notebook] = (
+        json.dumps(client, indent=1, ensure_ascii=False) + "\n"
+    ).encode()
     for doc in sorted((EXAMPLES / "docs").rglob("*.md")):
         files["static/" + doc.relative_to(EXAMPLES).as_posix()] = (
             doc.read_bytes()
@@ -98,7 +114,7 @@ def _bundle(base_url: str, prefix: str) -> dict[str, bytes]:
 
 
 def _digest(name: str, data: bytes) -> str:
-    if name.endswith((".py", ".md", ".csv", ".txt")):
+    if name.endswith((".py", ".md", ".csv", ".txt", ".ipynb")):
         data = data.replace(b"\r\n", b"\n")
     return hashlib.sha256(data).hexdigest()
 

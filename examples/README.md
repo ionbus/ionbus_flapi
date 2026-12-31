@@ -88,6 +88,20 @@ after starting the server. The paths below are relative to its URL prefix.
 | [Page and export orders](#server-paged-orders) | `Grids/PagedOrders` | [paged.py](Grids/paged.py) |
 | Update a tree in place | `LiveData/live_tree` | [live_tree_endpoint and _tree_update](LiveData/endpoints.py) |
 
+## Call the APIs from Python
+
+With the server running, open [APIs/client.ipynb](APIs/client.ipynb) in
+VS Code or Jupyter and run all cells with the Flapi example environment.
+The notebook starts with [the mirror](http://127.0.0.1:5080/Example_Flapi/APIs/mirror?symbol=AAPL)
+and loads the five largest West desk orders into pandas.
+
+Use `local` for a direct connection or `caddy` with the
+[local proxy](#local-caddy-and-two-users). For other HTTPS gateways, try
+`basic` or `bearer` if supported. Cloudflare Access users can choose
+`interactive`, `cached` or `service`. See the
+[API walkthrough](http://127.0.0.1:5080/Example_Flapi/markdown/docs/api.md)
+for the setup and plain Python examples.
+
 ## Saved grid settings
 
 Open [Saved grid settings](http://127.0.0.1:5080/Example_Flapi/Grids/SavedSettings)

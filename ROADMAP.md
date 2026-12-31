@@ -2,7 +2,33 @@
 
 [Unscheduled work and review follow-ups](BACKLOG.md) · [Design notes](ROADMAP_DESIGN.md)
 
-## Proposed development order
+## Flapi 1.5 development order
+
+| Done | Step | Work |
+|:---:|---:|---|
+| ☑ | 13 | Require ionbus-utils 1.6.0.0 or newer in pip and Conda. |
+| ☑ | 14 | [Module workers](REFERENCE.md#module-workers) and dedicated schedulers (FL-019). |
+| ☑ | 15 | [Cooperative shutdown](REFERENCE.md#server-shutdown) for Flask, FastAPI and Robyn (FL-017). |
+| ☐ | 16 | Add optional `initialize_data()` scheduling after the worker and shutdown review. |
+| ☐ | 17 | Demonstrate daily startup, five-minute refreshes and dependent caches (FL-007). |
+| ☑ | 18 | [API notebook](examples/APIs/client.ipynb) with Requests, HTTP Basic, bearer tokens and Cloudflare Access. |
+| ☐ | 19 | Verify scheduled container restarts, including early exit and supervisor timeout. |
+
+Steps 14–15 have local subprocess coverage. Keep the supervisor responsible
+for the hard deadline. A forced shutdown endpoint (FL-018) remains deferred.
+
+For step 16, keep route registration in `initialize()`. Let the application
+decide if startup must wait for usable data. Its `initialize_data()` returns
+the next datetime or `None` to end scheduling. A past time requests an
+immediate background refresh. Run slow loads on a dedicated module queue.
+
+For step 17, cache the 3 a.m., 4 a.m. and 5 a.m. stages separately using
+atomic writes. Each later stage depends on the earlier stages for that day.
+Show a 7 a.m. restart using data prepared by the previous process. Exercise
+a cold start, a partial cache and daily rollover without delaying unrelated
+callbacks.
+
+## Earlier development order
 
 | Done | Step | Work |
 |:---:|---:|---|

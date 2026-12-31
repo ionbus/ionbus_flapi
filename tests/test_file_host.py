@@ -45,7 +45,9 @@ def server(request, tmp_path, monkeypatch):
         if backend == "fastapi":
             from fastapi.testclient import TestClient  # noqa: PLC0415
 
-            monkeypatch.setattr("uvicorn.run", lambda *args, **kwargs: None)
+            monkeypatch.setattr(
+                "uvicorn.Server.run", lambda *args, **kwargs: None
+            )
             instance.serve()
         else:
             from robyn.testing import TestClient  # noqa: PLC0415

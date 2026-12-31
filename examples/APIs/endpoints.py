@@ -36,10 +36,7 @@ def initialize() -> None:
 
 
 def api_mirror_function() -> dict:
-    """Mirror function:
-    This function returns a copy of the parameters passed to it adding
-    the username of the requester.
-    """
+    """Echo query parameters and the username seen by Flapi."""
     params = dict(get_request_context().args)
     logger.info(f"{params}")
     params["user"] = get_request_context().username

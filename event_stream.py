@@ -19,6 +19,8 @@ from typing import TYPE_CHECKING, Any, Callable
 from urllib.parse import parse_qs, urlencode, urlsplit
 from uuid import uuid4
 
+from ionbus_flapi.shutdown import get_shutdown_event, is_shutting_down
+from ionbus_flapi.workers import _current_workers
 from ionbus_utils.logging_utils import logger
 
 if TYPE_CHECKING:
@@ -268,8 +270,8 @@ _UPDATE_FUNCTIONS = {
 }
 
 
-_STREAM_CLIENT = Path(__file__).with_name("stream_client.js").read_text(
-    encoding="utf-8"
+_STREAM_CLIENT = (
+    Path(__file__).with_name("stream_client.js").read_text(encoding="utf-8")
 )
 
 
@@ -327,7 +329,8 @@ class EventStream:
 
     def stream(self) -> Generator[str, None, None]:
         """Emit SSE IDs per subscription, keeping publisher payloads intact."""
-        while not self.is_dead:
+        # Servers wait for open responses to finish before returning.
+        while not self.is_dead and not is_shutting_down():
             self.last_poll = time.monotonic()
             try:
                 sequence, first, event = self.event_queue.get(timeout=1.0)
@@ -427,7 +430,9 @@ class EventStreamManager:
                 after gaps. Leave false for deltas and append-only plots.
         """
         if on_disconnect not in ("continue", "freeze", "reload"):
-            raise ValueError("on_disconnect must be continue, freeze or reload")
+            raise ValueError(
+                "on_disconnect must be continue, freeze or reload"
+            )
         if not math.isfinite(stale_after) or stale_after <= 1:
             raise ValueError("stale_after must exceed the 1 second heartbeat")
         if type(max_pending) is not int or max_pending < 1:
@@ -498,7 +503,19 @@ class EventStreamManager:
                     id, tickers, use_fastapi=True, last_event_id=last_event_id
                 )
 
-        threading.Thread(target=self._expire_idle_streams, daemon=True).start()
+        workers = _current_workers()
+        if workers is None:
+            # Standalone streams have no registered group to own a worker.
+            threading.Thread(
+                target=self._expire_idle_streams, daemon=True
+            ).start()
+        else:
+            workers.periodic(
+                f"expire_{self.name}",
+                self._expire_once,
+                self._poll_interval,
+                run_immediately=False,
+            )
         self._registered = True
         logger.info(
             f"Registered EventStreamManager '{self.name}' at {endpoint_path}"
@@ -513,13 +530,20 @@ class EventStreamManager:
         # EventSource reconnects to the original ticker-only URL. Resume
         # only a live subscription for the same ordered list of tickers.
         if self.snapshot_feed:
-            match = re.fullmatch(r"([0-9a-f]{32}):[0-9]+", last_event_id or "")
+            match = re.fullmatch(
+                r"([0-9a-f]{32}):[0-9]+", last_event_id or ""
+            )
             if not unique_id and match:
                 unique_id = match[1]
         with self._lock:
             stream = self.streams.get(unique_id) if unique_id else None
-            if stream and self.snapshot_feed and (
-                stream.is_dead or stream.subscriptions != (tickers or "").split(",")
+            if (
+                stream
+                and self.snapshot_feed
+                and (
+                    stream.is_dead
+                    or stream.subscriptions != (tickers or "").split(",")
+                )
             ):
                 stream = None
         if stream is None and tickers:
@@ -549,19 +573,18 @@ class EventStreamManager:
 
     def _expire_idle_streams(self) -> None:
         """Expire abandoned streams on all backends, including idle feeds."""
-        from ionbus_flapi.shutdown import get_shutdown_event
-
         stop = get_shutdown_event()
         while not stop.wait(self._poll_interval):
-            cutoff = time.monotonic() - self._idle_timeout
-            with self._lock:
-                stale = {
-                    s for s in self.streams.values() if s.last_poll < cutoff
-                }
-                for stream in stale:
-                    stream.is_dead = True
-            if stale:
-                self._cleanup_dead_streams(stale)
+            self._expire_once()
+
+    def _expire_once(self) -> None:
+        cutoff = time.monotonic() - self._idle_timeout
+        with self._lock:
+            stale = {s for s in self.streams.values() if s.last_poll < cutoff}
+            for stream in stale:
+                stream.is_dead = True
+        if stale:
+            self._cleanup_dead_streams(stale)
 
     def _flask_stream_func(self):
         """Flask view function to stream events."""
@@ -736,7 +759,8 @@ class EventStreamManager:
             "policy": self.on_disconnect,
             "timeout": self.stale_after * 1000,
             "grace": (
-                None if self.reconnect_grace is None
+                None
+                if self.reconnect_grace is None
                 else self.reconnect_grace * 1000
             ),
             "limit": self.max_pending,
@@ -765,9 +789,9 @@ class EventStreamManager:
         return (
             f'<div class="stream-controls">{pause}'
             '<span id="streamStatus" role="status">Starting live page…</span> '
-            '<noscript>Enable JavaScript to see live updates.</noscript>'
+            "<noscript>Enable JavaScript to see live updates.</noscript>"
             '<button type="button" id="reloadStream" hidden>Reload</button>'
-            '</div>'
+            "</div>"
         )
 
     def _call_subscribe_func_if_needed(self, tickers: Iterable[str]) -> None:

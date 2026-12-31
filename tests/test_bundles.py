@@ -69,10 +69,10 @@ def test_conda_all_keeps_robyn_optional(platform):
         target_platform=platform,
         pin_subpackage=lambda name, exact: name if exact else None,
     )
-    outputs = {
-        item["name"]: item for item in yaml.safe_load(rendered)["outputs"]
-    }
+    document = yaml.safe_load(rendered)
+    outputs = {item["name"]: item for item in document["outputs"]}
 
+    assert "ionbus-utils >=1.6.0.0" in document["requirements"]["run"]
     assert set(outputs) == {
         "ionbus-flapi",
         "ionbus-flapi-flask",
@@ -115,7 +115,9 @@ def test_build_includes_examples():
     with (ROOT / "pyproject.toml").open("rb") as config:
         settings = tomllib.load(config)["tool"]["ionbus-build"]
     included = selected(ROOT, settings)
-    assert {path for path in included if path.startswith("graphify-out/")} == {
+    assert {
+        path for path in included if path.startswith("graphify-out/")
+    } == {
         "graphify-out/graph.json",
         "graphify-out/GRAPH_REPORT.md",
         "graphify-out/graph.html",
@@ -130,6 +132,8 @@ def test_build_includes_examples():
         "markdown.css",
         "examples/ionbus_flapi.png",
         "examples/docs/README.md",
+        "examples/docs/api.md",
+        "examples/APIs/client.ipynb",
         "examples/docs/themes.md",
         "grid_shared.js",
         "examples/Grids/collaborative.py",
@@ -145,6 +149,7 @@ def test_build_includes_examples():
         "grid_paged.js",
         "components/paged.py",
         "jobs.py",
+        "workers.py",
         "spreadsheet.py",
         "deployment/oci/Dockerfile",
         "deployment/oci/pixi.toml",

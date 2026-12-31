@@ -200,6 +200,10 @@ def test_markdown_and_sources(tmp_path, monkeypatch):
     report_url = urljoin(guide_url, link)
     assert report_url == "/Demo/Layout/Markdown_Endpoint"
     index = client.get("/Demo/").text
+    api_guide = "/Demo/markdown/docs/api.md"
+    assert f'href="{api_guide}"' in index
+    assert 'href="api.md"' in guide.text
+    assert "APIs/client.ipynb" in client.get(api_guide).text
     assert "<h3>APIs" not in index
     assert index.count("<h2>API Endpoints") == 1
     assert index.count("/Demo/APIs/mirror") == 1

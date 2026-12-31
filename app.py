@@ -5,6 +5,7 @@ Core Flapi classes including FlapiApp and initialization functions.
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 import os
 from functools import partial
@@ -42,7 +43,12 @@ from ionbus_flapi.routing import (
     prepare_url,
     register_endpoint_page,
 )
-from ionbus_flapi.shutdown import begin_shutdown, shutdown_endpoint
+from ionbus_flapi.shutdown import (
+    request_shutdown,
+    shutdown_complete,
+    shutdown_endpoint,
+    shutdown_lifecycle,
+)
 from ionbus_utils.logging_utils import logger
 
 if TYPE_CHECKING:
@@ -147,7 +153,7 @@ class FlaskFlapiApp(FlapiApp):
 
     def serve(self) -> None:
         """Begin serving this application."""
-        import waitress
+        from waitress import create_server, wasyncore  # noqa: PLC0415
 
         super().serve()
 
@@ -158,13 +164,29 @@ class FlaskFlapiApp(FlapiApp):
                 "clear_untrusted_proxy_headers": False,
             }
 
-        waitress.serve(
+        sockets = {}
+        server = create_server(
             self.app,
+            map=sockets,
             host=self.host,
             port=self.port,
             threads=self.max_threads,
             **proxy_args,
         )
+        # Use Waitress's own dispatcher, but let it return between polls.
+        # Keep pumping outgoing buffers until the shutdown response is sent.
+        try:
+            while sockets:
+                wasyncore.loop(timeout=0.05, map=sockets, count=1)
+                if shutdown_complete() and not any(
+                    getattr(channel, "requests", None)
+                    or getattr(channel, "total_outbufs_len", 0)
+                    for channel in list(sockets.values())
+                ):
+                    break
+        finally:
+            server.task_dispatcher.shutdown()
+            wasyncore.close_all(sockets)
 
     @staticmethod
     def server_type() -> str:
@@ -220,7 +242,18 @@ class FastAPIFlapiApp(FlapiApp):
                 StaticFiles(directory="static"),
                 name="static",
             )
-        uvicorn.run(self.app, host=self.host, port=int(self.port))
+
+        class Server(uvicorn.Server):
+            def handle_exit(self, sig, frame):
+                # Signal SSE producers before Uvicorn waits for open streams.
+                request_shutdown()
+
+            async def on_tick(self, counter):
+                return shutdown_complete() or await super().on_tick(counter)
+
+        Server(
+            uvicorn.Config(self.app, host=self.host, port=int(self.port))
+        ).run()
 
     @staticmethod
     def server_type() -> str:
@@ -259,7 +292,7 @@ class RobynFlapiApp(FlapiApp):
         self.app = Robyn(__file__, config=config)
         self.executor = ThreadPoolExecutor(max_workers=self.max_threads)
         self.dash_pool = None
-        self.app.shutdown_handler(begin_shutdown)
+        self.app.shutdown_handler(request_shutdown)
         set_app_name("Robyn")
 
     @property
@@ -293,10 +326,8 @@ class RobynFlapiApp(FlapiApp):
             )
 
     def serve(self) -> None:
-        import signal
-        import threading
-
         from robyn import HttpMethod
+        from robyn.events import Events  # noqa: PLC0415 - optional backend
 
         super().serve()
         self._register_static()
@@ -316,31 +347,43 @@ class RobynFlapiApp(FlapiApp):
         ):
             self.app.add_route(method, "/*path", missing)
 
-        def terminate(signum, frame):
-            # Unwind the single-process event loop before running callbacks.
-            raise SystemExit(0)
+        startup = self.app.event_handlers.get(Events.STARTUP)
+
+        async def watch_shutdown():
+            # Single-process Robyn 0.88 runs this loop until explicitly stopped.
+            loop = asyncio.get_running_loop()
+
+            def check():
+                if shutdown_complete():
+                    # The native start() drives the loop first, then
+                    # spawn_process() enters run_forever() once more.
+                    loop.call_soon(loop.stop)
+                    loop.stop()
+                else:
+                    loop.call_later(0.05, check)
+
+            loop.call_soon(check)
+            if startup is not None:
+                result = startup.handler()
+                if inspect.isawaitable(result):
+                    await result
+
+        self.app.startup_handler(watch_shutdown)
 
         # Robyn 0.88 reads these ahead of the arguments to start().
         overrides = {"ROBYN_HOST": self.host, "ROBYN_PORT": str(self.port)}
         previous = {key: os.environ.get(key) for key in overrides}
-        previous_handler = None
         try:
             os.environ.update(overrides)
-            # Robyn handles SIGTERM only in multiprocess mode.
-            if threading.current_thread() is threading.main_thread():
-                previous_handler = signal.signal(signal.SIGTERM, terminate)
             self.app.start(
                 host=self.host, port=int(self.port), _check_port=False
             )
         finally:
-            if previous_handler is not None:
-                signal.signal(signal.SIGTERM, previous_handler)
             for key, value in previous.items():
                 if value is None:
                     os.environ.pop(key, None)
                 else:
                     os.environ[key] = value
-            begin_shutdown()
             if self.dash_pool is not None:
                 self.dash_pool.close()
             self.executor.shutdown(wait=False)
@@ -443,6 +486,13 @@ def _index_intro(backend: str, username: str | None, sources) -> str:
                 f'<p><a href="{guide}">Explore the example server</a> · '
                 "This guide is a Markdown file. Flapi renders it directly "
                 "from <code>static/docs/README.md</code>.</p>"
+            )
+        if get_config("serve_markdown", True) and has_static_file(
+            "docs/api.md"
+        ):
+            api_guide = escape(prepare_url("/markdown/docs/api.md"))
+            html += (
+                f'<p><a href="{api_guide}">Call the APIs from Python</a></p>'
             )
         html += sources.introduction()
     return html
@@ -727,8 +777,6 @@ def serve() -> None:
         raise NotInitializedError(
             "A FlapiApp must be initialized via initialize() before using."
         )
-    _register_core_routes()
-    try:
+    with shutdown_lifecycle():
+        _register_core_routes()
         _flapi_app.serve()
-    finally:
-        begin_shutdown()

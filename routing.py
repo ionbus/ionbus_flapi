@@ -18,6 +18,7 @@ from ionbus_flapi.response import (
     wrap_flask_func,
     wrap_robyn_func,
 )
+from ionbus_flapi.workers import _initializing_group
 from ionbus_utils.exceptions import exception_to_string
 from ionbus_utils.logging_utils import logger
 from ionbus_utils.regex_utils import SPACE_RE
@@ -578,7 +579,11 @@ def register_endpoint_group(
         HTML_DOCS[group_name] = html_description
     try:
         if init_func:
-            init_func()
+            token = _initializing_group.set(group_name)
+            try:
+                init_func()
+            finally:
+                _initializing_group.reset(token)
     except Exception as e:
         logger.info(
             f"Failed to initialize endpoint group: {group_name}\n"

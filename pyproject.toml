@@ -26,7 +26,7 @@ classifiers = [
 ]
 dynamic = ["version"]
 dependencies = [
-    "ionbus-utils",
+    "ionbus-utils>=1.6.0.0",
     "pandas>=1.5.0",
     "plotly>=5.0.0",
     "markdown>=3.0.0",
@@ -112,6 +112,7 @@ include_files = [
     "*.md", "dev/*.md", "py.typed", "markdown.css", "stream_client.js", "grid_edit.js", "grid_shared.js",
     "grid_download.js", "grid_xlsx.js", "grid_settings.js", "grid_paged.js",
     "examples/ionbus_flapi.png", "examples/README.md", "examples/local.yaml",
+    "examples/APIs/client.ipynb",
     "examples/docs/*.md", "examples/docs/*/*.md",
     "deployment/oci/Dockerfile",
     "deployment/oci/pixi.toml",

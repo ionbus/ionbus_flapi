@@ -5,6 +5,12 @@
 `static/docs/README.md`. Flapi renders it at `/markdown/docs/README.md`
 under the server prefix. No Python endpoint is needed.
 
+## Call the server from Python
+
+[Try the API walkthrough](api.md) to check your connection, choose an
+authentication method and load five orders into pandas. Run the notebook
+in `APIs/client.ipynb` from your example project.
+
 ## Render Markdown from Python
 
 Open the [Markdown example](../../Layout/Markdown_Endpoint) and expand

@@ -24,7 +24,6 @@ import gzip
 import pickle
 import random
 import threading
-import time
 from pathlib import Path
 
 import pandas as pd
@@ -38,9 +37,8 @@ from ionbus_flapi import (
     HtmlComponent,
     PlotlyComponent,
     get_flapi,
-    is_shutting_down,
+    module_workers,
     register_endpoint,
-    register_shutdown_callback,
 )
 from ionbus_utils.logging_utils import logger
 
@@ -54,11 +52,9 @@ HTML_DESCRIPTION = """<li>Live data streaming with Server-Sent Events.</li>
 
 # Module-level state for live_prices
 _esm: EventStreamManager | None = None
-_data_thread: threading.Thread | None = None
 
 # Module-level state for L2 book
 _l2_esm: EventStreamManager | None = None
-_l2_data_thread: threading.Thread | None = None
 _l2_data: dict | None = None
 
 # Simulated stock prices
@@ -85,28 +81,18 @@ def _on_unsubscribe(tickers) -> None:
     logger.info(f"LiveData: Unsubscribed from {list(tickers)}")
 
 
-def _cleanup() -> None:
-    """Cleanup function called on server shutdown."""
-    logger.info("LiveData: Shutting down data threads...")
-    # Note: is_shutting_down() is already True when this callback runs
-    if _data_thread and _data_thread.is_alive():
-        _data_thread.join(timeout=2.0)
-    if _l2_data_thread and _l2_data_thread.is_alive():
-        _l2_data_thread.join(timeout=2.0)
-    logger.info("LiveData: Cleanup complete.")
-
-
-def _data_generation_thread(pnl: VerifiedPnL, dashboard: Dashboard) -> None:
-    """Background thread that generates live price updates."""
-    global _last_transfer  # noqa: PLW0603
+def _start_prices(pnl: VerifiedPnL, dashboard: Dashboard) -> None:
+    """Keep candle and transfer state across price updates."""
     bar: list[float] = []
     tree_tick = 1
-    while not is_shutting_down():
+
+    def tick() -> None:
+        global _last_transfer  # noqa: PLW0603
+        nonlocal tree_tick
         channels = _esm.get_subscribed_tickers() if _esm else []
         if _esm is None or not channels:
             bar.clear()
-            time.sleep(0.5)
-            continue
+            return
 
         now = dt.datetime.now()
 
@@ -176,12 +162,12 @@ def _data_generation_thread(pnl: VerifiedPnL, dashboard: Dashboard) -> None:
         if "positions" in channels:
             _esm.broadcast_event("positions", _tree_update(_stock_prices))
 
-        time.sleep(0.5)  # Update every 500ms
+    module_workers().periodic("prices", tick, 0.5)
 
 
 def initialize() -> None:
     """Initialize LiveData Endpoints."""
-    global _esm, _data_thread, _l2_esm, _l2_data_thread, _l2_data  # noqa: PLW0603
+    global _esm, _l2_esm, _l2_data  # noqa: PLW0603
 
     flapi_app = get_flapi()
     startup.register()
@@ -207,10 +193,7 @@ def initialize() -> None:
 
     pnl = VerifiedPnL(_esm)
     dashboard = Dashboard(_esm, _stock_prices)
-    _data_thread = threading.Thread(
-        target=_data_generation_thread, args=(pnl, dashboard), daemon=True
-    )
-    _data_thread.start()
+    _start_prices(pnl, dashboard)
     logger.info("LiveData: Started price data thread")
 
     register_endpoint(
@@ -276,10 +259,7 @@ def initialize() -> None:
     )
     _l2_esm.register(flapi_app)
 
-    _l2_data_thread = threading.Thread(
-        target=_l2_data_generation_thread, daemon=True
-    )
-    _l2_data_thread.start()
+    module_workers().periodic("order_book", _publish_book, 0.1)
     logger.info("LiveData: Started L2 data thread")
 
     register_endpoint(
@@ -288,9 +268,6 @@ def initialize() -> None:
         l2_book_endpoint,
         ep_description="Live L2 order book for BTCUSD.",
     )
-
-    # Register cleanup
-    register_shutdown_callback(_cleanup)
 
 
 def live_prices_endpoint() -> FlapiPage:
@@ -341,42 +318,38 @@ def live_prices_endpoint() -> FlapiPage:
 # =============================================================================
 
 
-def _l2_data_generation_thread() -> None:
-    """Background thread that streams L2 order book data."""
+def _publish_book() -> None:
+    """Publish the current L2 order book snapshot."""
     if _l2_data is None:
         raise RuntimeError("L2 data thread started but _l2_data is None")
 
-    while not is_shutting_down():
-        if _l2_esm is None or not _l2_esm.has_subscriptions():
-            time.sleep(0.1)
-            continue
+    if _l2_esm is None or not _l2_esm.has_subscriptions():
+        return
 
-        now = dt.datetime.now()
-        key = (now.second, now.microsecond // 100_000)
+    now = dt.datetime.now()
+    key = (now.second, now.microsecond // 100_000)
 
-        if (df := _l2_data.get(key)) is None:
-            time.sleep(0.1)
-            continue
+    if (df := _l2_data.get(key)) is None:
+        return
 
-        # Create grid update message (GridName must match FrameComponent name)
-        grid_msg = {
-            "MessageType": "grid",
-            "GridName": "L2Book",
-            "UpdateId": "level",
-            "Rows": df.to_dict(orient="records"),
-        }
+    # Create grid update message (GridName must match FrameComponent name)
+    grid_msg = {
+        "MessageType": "grid",
+        "GridName": "L2Book",
+        "UpdateId": "level",
+        "Rows": df.to_dict(orient="records"),
+    }
 
-        # Create timestamp update message
-        ts_msg = {
-            "MessageType": "div",
-            "DivId": "l2LastUpdate",
-            "Html": f"Last Updated: {now.strftime('%H:%M:%S.%f')[:-5]}",
-        }
+    # Create timestamp update message
+    ts_msg = {
+        "MessageType": "div",
+        "DivId": "l2LastUpdate",
+        "Html": f"Last Updated: {now.strftime('%H:%M:%S.%f')[:-5]}",
+    }
 
-        _l2_esm.broadcast_event(
-            "btcusd", {"MessageType": "batch", "Messages": [grid_msg, ts_msg]}
-        )
-        time.sleep(0.1)  # 100ms updates
+    _l2_esm.broadcast_event(
+        "btcusd", {"MessageType": "batch", "Messages": [grid_msg, ts_msg]}
+    )
 
 
 def l2_book_endpoint() -> FlapiPage:

@@ -15,6 +15,8 @@ for asset in (
     "markdown.css",
     "examples/ionbus_flapi.png",
     "examples/docs/README.md",
+    "examples/docs/api.md",
+    "examples/APIs/client.ipynb",
     "examples/docs/themes.md",
     "grid_shared.js",
     "deployment/oci/Dockerfile",

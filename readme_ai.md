@@ -39,7 +39,8 @@ Flapi is a low-code web framework. Key files:
 - `ionbus_flapi/routing.py` - Endpoint registration functions
 - `ionbus_flapi/components/` - UI components (base, layout, form, dataframe, text)
 - `ionbus_flapi/request.py` - Request context and cookies
-- `ionbus_flapi/shutdown.py` - Server shutdown and cleanup callbacks
+- `ionbus_flapi/workers.py` - [Module workers](REFERENCE.md#module-workers) with automatic group prefixes
+- `ionbus_flapi/shutdown.py` - [Cooperative shutdown](REFERENCE.md#server-shutdown) of the process-wide ThreadManager and cleanup callbacks
 - `ionbus_flapi/event_stream.py` - Server-Sent Events for real-time data
 
 ## Import Pattern
@@ -480,12 +481,11 @@ Callbacks run in registration order before `os._exit(0)`.
 Use `EventStreamManager` to push live updates to the browser:
 
 ```python
-import threading
 from datetime import datetime
 
 from ionbus_flapi import (
     EventStreamManager, EventStreamTypes, FlapiPage, HtmlComponent,
-    get_flapi, get_shutdown_event, register_endpoint,
+    get_flapi, module_workers, register_endpoint, register_endpoint_group,
 )
 
 clock = EventStreamManager("Clock", modes=EventStreamTypes.DIV)
@@ -498,22 +498,23 @@ def live_page():
     )
 
 def publish_time():
-    while not get_shutdown_event().wait(1):
-        if clock.has_subscriptions():
-            clock.broadcast_event("seconds", {
-                "MessageType": "div",
-                "DivId": "time",
-                "Html": datetime.now().strftime("%H:%M:%S"),
-            })
+    if clock.has_subscriptions():
+        clock.broadcast_event("seconds", {
+            "MessageType": "div",
+            "DivId": "time",
+            "Html": datetime.now().strftime("%H:%M:%S"),
+        })
 
 def initialize():
     clock.register(get_flapi())
-    register_endpoint(None, "clock", live_page, ep_description="Server clock")
-    threading.Thread(target=publish_time, daemon=True).start()
+    register_endpoint("Clocks", "clock", live_page, ep_description="Server clock")
+    module_workers().periodic("publish", publish_time, 1)
+
+register_endpoint_group(initialize, "Clocks")
 ```
 
-Call this module's `initialize()` once after `ionbus_flapi.initialize()`
-and before `serve()`. Open `clock` under the configured URL prefix. The page
+Register the group after `ionbus_flapi.initialize()` and before `serve()`.
+Open `Clocks/clock` under the configured URL prefix. The page
 subscribes to `seconds`, the same channel used in `broadcast_event`.
 Flapi adds the EventSource and pause button. Use trusted HTML for `DIV`
 updates. Escape any user-supplied text before inserting it.

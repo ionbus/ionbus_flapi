@@ -60,6 +60,7 @@ from ionbus_flapi.routing import (
     register_endpoint,
     register_endpoint_group,
 )
+from ionbus_flapi.workers import module_workers
 from ionbus_flapi.shutdown import (
     get_shutdown_event,
     is_shutting_down,
@@ -144,6 +145,7 @@ __all__ = [
     "register_dash_endpoint",
     "register_endpoint",
     "register_endpoint_group",
+    "module_workers",
     # shutdown
     "get_shutdown_event",
     "is_shutting_down",

@@ -946,9 +946,57 @@ Shutdown still waits for work that blocks or never calls back.
 Jobs live in one process. Multi-worker hosting and recovery after restart
 require a shared job backend.
 
+## Module workers
+
+Call `module_workers()` inside the initializer passed to
+`register_endpoint_group`. Flapi gets the prefix from the registered group.
+Keep the returned handle if an endpoint needs to look up or stop work later.
+
+```python
+from ionbus_flapi import module_workers, register_endpoint_group
+
+def refresh():
+    print("Refresh daily data")
+
+def initialize():
+    workers = module_workers()
+    workers.periodic("daily_data", refresh, 300)
+
+register_endpoint_group(initialize, "Equities")
+register_endpoint_group(initialize, "Futures")
+```
+
+These start immediately as `Equities.daily_data` and `Futures.daily_data`.
+By default each waits 300 seconds after completing its previous run.
+Use `schedule="fixed_rate"` to keep a steady cadence and skip missed ticks.
+Use `workers.get("daily_data")` to inspect the handle or
+`workers.stop("daily_data")` to stop just that group's worker.
+
+For one call use `workers.register("load", refresh)`. For a dedicated queue
+use `queue = workers.scheduler("maintenance")` and
+`queue.call_later(60, refresh)`. Callbacks on one queue run serially.
+Choose unique local names without dots across the three methods.
+Stopped names remain reserved in the process-wide ThreadManager.
+See [LiveData](examples/LiveData/endpoints.py) for periodic publishers.
+
 ## Server Shutdown
 
-Configure graceful server shutdown with callbacks.
+Run `ionbus_flapi.serve()` on the main thread. Flask (Waitress), FastAPI
+(Uvicorn) and single-process Robyn use one shutdown path for Ctrl+C,
+SIGTERM and the configured HTTP endpoint. A valid HTTP response acknowledges
+the request. Cleanup may still be in progress.
+
+Flapi sets the shutdown event, requests cooperative cancellation of **all**
+workers in the process-wide ionbus_utils ThreadManager, runs cleanup callbacks
+once in registration order, then waits for workers to finish. A callback
+can unblock pending I/O. Join a worker before closing a resource it still
+uses. Exceptions in one cleanup callback are logged and the next callback
+still runs. Open Flapi event streams stop producing data.
+
+Use one server lifecycle per process. Restart in a fresh process. Set the
+hard deadline in the supervisor, for example `podman stop --time 30`.
+A responsive process can exit immediately. A stuck callback or worker
+can otherwise hold shutdown open indefinitely.
 
 ### Config
 
@@ -987,12 +1035,11 @@ register_shutdown_callback(cleanup_resources)
 Use `EventStreamManager` for Server-Sent Events (SSE) to push live data updates:
 
 ```python
-import threading
 from datetime import datetime
 
 from ionbus_flapi import (
     EventStreamManager, EventStreamTypes, FlapiPage, HtmlComponent,
-    get_flapi, get_shutdown_event, register_endpoint,
+    get_flapi, module_workers, register_endpoint, register_endpoint_group,
 )
 
 clock = EventStreamManager("Clock", modes=EventStreamTypes.DIV)
@@ -1005,22 +1052,23 @@ def live_page():
     )
 
 def publish_time():
-    while not get_shutdown_event().wait(1):
-        if clock.has_subscriptions():
-            clock.broadcast_event("seconds", {
-                "MessageType": "div",
-                "DivId": "time",
-                "Html": datetime.now().strftime("%H:%M:%S"),
-            })
+    if clock.has_subscriptions():
+        clock.broadcast_event("seconds", {
+            "MessageType": "div",
+            "DivId": "time",
+            "Html": datetime.now().strftime("%H:%M:%S"),
+        })
 
 def initialize():
     clock.register(get_flapi())
-    register_endpoint(None, "clock", live_page, ep_description="Server clock")
-    threading.Thread(target=publish_time, daemon=True).start()
+    register_endpoint("Clocks", "clock", live_page, ep_description="Server clock")
+    module_workers().periodic("publish", publish_time, 1)
+
+register_endpoint_group(initialize, "Clocks")
 ```
 
-Call this module's `initialize()` once after `ionbus_flapi.initialize()`
-and before `serve()`. Open `clock` under the configured URL prefix. The page
+Register the group after `ionbus_flapi.initialize()` and before `serve()`.
+Open `Clocks/clock` under the configured URL prefix. The page
 subscribes to `seconds`, the same channel used in `broadcast_event`.
 Flapi adds the EventSource and pause button. Use trusted HTML for `DIV`
 updates. Escape any user-supplied text before inserting it.
