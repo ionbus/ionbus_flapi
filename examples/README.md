@@ -83,6 +83,7 @@ after starting the server. The paths below are relative to its URL prefix.
 | Replay a level 2 order book | `LiveData/l2_book` | [l2_book_endpoint](LiveData/endpoints.py) |
 | Append prices and candles | `LiveData/live_plots` | [live_plots_endpoint and _plot_updates](LiveData/endpoints.py) |
 | [Move a holding between accounts](#dynamic-tree) | `LiveData/dynamic_tree` | [transfer_rows](LiveData/endpoints.py) |
+| [Resume dependent daily calculations](#daily-positions) | `DailyData/positions` | [DailyData/endpoints.py](DailyData/endpoints.py) |
 | [Cache startup data](#opening-prices) | `LiveData/opening` | [startup.py](LiveData/startup.py) |
 | [Track a submitted report](#background-reports) | `LiveData/reports` | [reports.py](LiveData/reports.py) |
 | [Page and export orders](#server-paged-orders) | `Grids/PagedOrders` | [paged.py](Grids/paged.py) |
@@ -461,6 +462,53 @@ for step in range(3):
 
 Change the sequence in `transfer_rows` to reverse the transfer. Use the
 [original tree](#live-tree-grid) for frequent price-only messages.
+
+## Daily positions
+
+Open [Daily positions](http://127.0.0.1:5080/Example_Flapi/DailyData/positions).
+The page shows which stages are ready, when the next callback is due and
+the last quote time. Reload after five minutes to see new simulated quotes.
+The quotes run on a separate worker, so a slow daily query cannot delay them.
+
+[app.py](app.py) passes `initialize_data=DailyData.endpoints.initialize_data`
+to `register_endpoint_group`. [endpoints.py](DailyData/endpoints.py) registers
+the route once. [daily.py](DailyData/daily.py) decides what to load and
+returns the next time. Replace `build()` with your queries.
+
+| New York time | Available data | What happens |
+| --- | --- | --- |
+| Before 03:00 | Yesterday's results | Serve that date until 03:00. |
+| 03:00 | Positions | Cache symbols and shares. |
+| 04:00 | Prices | Add closing prices to those positions. |
+| 05:00 | Valuation | Multiply shares by the close. |
+| 07:00 restart | All three caches | Reuse the earlier process's work. The next daily callback is tomorrow at 03:00. |
+
+The example runs every calendar day. To change the business timezone,
+set `DailyData: {timezone: Europe/London}` in the server YAML. Use
+`DailyData: {timezone: null}` for local naive times or
+`DailyData: {RunModule: false}` to skip this group.
+
+### Try a restart
+
+1. Set `example_cache_dir` to a new private directory. Start the server.
+   With no usable cache it builds every stage due before serving requests.
+2. Restart using the same directory. Look for **Warm cache**. In a container,
+   mount persistent storage at the configured directory.
+3. After 05:00, stop the server and move today's `prices_YYYYMMDD.pkl.gz`
+   out of the `daily` subdirectory. Restart. The 03:00 positions can be
+   served immediately. A background callback rebuilds prices and valuation.
+   Synthetic calculations can finish before you open the page.
+
+Each atomic gzip pickle records the revision of its input. A missing,
+damaged or mismatched file invalidates the later stages. At startup a
+usable partial result or yesterday's result allows immediate catch-up.
+After a source failure the last published result stays available. Retries
+start after five minutes and back off to at most one hour. Disk write
+errors are logged and the current calculation can still be served in memory.
+
+Only read trusted pickles. Keep the default `.flapi-cache/daily` private
+and outside the static tree. The example keeps dated files. Set a retention
+policy for a long-running deployment.
 
 ## Opening prices
 

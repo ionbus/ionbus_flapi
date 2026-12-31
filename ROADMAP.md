@@ -9,8 +9,8 @@
 | ☑ | 13 | Require ionbus-utils 1.6.0.0 or newer in pip and Conda. |
 | ☑ | 14 | [Module workers](REFERENCE.md#module-workers) and dedicated schedulers (FL-019). |
 | ☑ | 15 | [Cooperative shutdown](REFERENCE.md#server-shutdown) for Flask, FastAPI and Robyn (FL-017). |
-| ☐ | 16 | Add optional `initialize_data()` scheduling after the worker and shutdown review. |
-| ☐ | 17 | Demonstrate daily startup, five-minute refreshes and dependent caches (FL-007). |
+| ☑ | 16 | [Optional data initialization](REFERENCE.md#data-initialization) with a dedicated timer per group. |
+| ☑ | 17 | [Daily positions](examples/README.md#daily-positions), five-minute quotes and dependent caches (FL-007). |
 | ☑ | 18 | [API notebook](examples/APIs/client.ipynb) with Requests, HTTP Basic, bearer tokens and Cloudflare Access. |
 | ☐ | 19 | Verify scheduled container restarts, including early exit and supervisor timeout. |
 
@@ -104,8 +104,7 @@ and expanded branches. Removing a selection clears it.
 same job across tabs and reloads within a browser session.
 [Background examples (E6, F3, E7)](ROADMAP_DESIGN.md#background-work)
 
-Automatic five-minute refreshes and daily rollover are deferred until
-`ionbus_utils` provides timer callbacks.
+See [Daily positions](examples/README.md#daily-positions) for automatic five-minute refreshes and daily rollover.
 
 ### 9. Server-side pagination
 

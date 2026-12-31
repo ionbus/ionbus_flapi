@@ -39,6 +39,7 @@ Flapi is a low-code web framework. Key files:
 - `ionbus_flapi/routing.py` - Endpoint registration functions
 - `ionbus_flapi/components/` - UI components (base, layout, form, dataframe, text)
 - `ionbus_flapi/request.py` - Request context and cookies
+- [Data initialization](REFERENCE.md#data-initialization) — pass `initialize_data=` to `register_endpoint_group`. Return a datetime or `None`. The [example](examples/DailyData/daily.py) owns cache policy, validation and retries.
 - `ionbus_flapi/workers.py` - [Module workers](REFERENCE.md#module-workers) with automatic group prefixes
 - `ionbus_flapi/shutdown.py` - [Cooperative shutdown](REFERENCE.md#server-shutdown) of the process-wide ThreadManager and cleanup callbacks
 - `ionbus_flapi/event_stream.py` - Server-Sent Events for real-time data

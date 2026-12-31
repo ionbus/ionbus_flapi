@@ -45,6 +45,7 @@ def test_bundled_example(tmp_path, monkeypatch):
     for route in ("LiveData/opening", "LiveData/reports",
                   "LiveData/dynamic_tree", "Grids/PagedOrders"):
         assert f"http://127.0.0.1:8123/Demo/{route}" in guide
+    assert "http://127.0.0.1:8123/Demo/DailyData/positions" in guide
     logo = project / "static/images/ionbus_flapi.png"
     assert logo.read_bytes() == (example.EXAMPLES / "ionbus_flapi.png").read_bytes()
     for name in ("README.md", "themes.md"):
@@ -62,6 +63,8 @@ def test_bundled_example(tmp_path, monkeypatch):
         "Grids/downloads.py",
         "Grids/paged.py",
         "LiveData/startup.py",
+        "DailyData/endpoints.py",
+        "DailyData/daily.py",
         "LiveData/reports.py",
         "LiveData/dashboard.py",
         "LiveData/verified_pnl.py",
@@ -83,6 +86,7 @@ def test_bundled_example(tmp_path, monkeypatch):
         "LiveData",
         "APIs",
         "Dash",
+        "DailyData",
     }
     config = yaml.safe_load((project / "config/local.yaml").read_text())
     assert {

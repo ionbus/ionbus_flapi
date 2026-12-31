@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 import urllib.parse
 from abc import abstractmethod
+from datetime import datetime
 from typing import TYPE_CHECKING, Any, Callable, ClassVar
 
 from ionbus_flapi.config import get_config
@@ -18,7 +19,7 @@ from ionbus_flapi.response import (
     wrap_flask_func,
     wrap_robyn_func,
 )
-from ionbus_flapi.workers import _initializing_group
+from ionbus_flapi.workers import _module_context, _start_data
 from ionbus_utils.exceptions import exception_to_string
 from ionbus_utils.logging_utils import logger
 from ionbus_utils.regex_utils import SPACE_RE
@@ -562,6 +563,8 @@ def register_endpoint_group(
     init_func: Callable | None,
     group_name: str,
     html_description: str | None = None,
+    *,
+    initialize_data: Callable[[], datetime | None] | None = None,
 ) -> None:
     """Register a group of endpoints under a sub-url.
 
@@ -569,6 +572,9 @@ def register_endpoint_group(
         init_func: Should call register_endpoint for each endpoint in group.
         group_name: The name of the group to register.
         html_description: HTML description for the group.
+        initialize_data: Called after route setup and before serving. Return
+            the next absolute invocation time or None. Startup errors propagate
+            for groups opting in to data initialization.
     """
     sub_info = get_config(group_name, {})
     if not sub_info.get("RunModule", True):
@@ -577,18 +583,21 @@ def register_endpoint_group(
     ROUTING_PROVIDER.url_dict[group_name] = ""
     if html_description:
         HTML_DOCS[group_name] = html_description
-    try:
-        if init_func:
-            token = _initializing_group.set(group_name)
-            try:
+    with _module_context(group_name):
+        try:
+            if init_func:
                 init_func()
-            finally:
-                _initializing_group.reset(token)
-    except Exception as e:
-        logger.info(
-            f"Failed to initialize endpoint group: {group_name}\n"
-            f"{exception_to_string(e)}"
-        )
+            if initialize_data is not None:
+                _start_data(group_name, initialize_data)
+        except Exception as e:
+            # A group that needs initial data must be able to block startup.
+            # Keep the original best-effort policy for route-only groups.
+            if initialize_data is not None:
+                raise
+            logger.info(
+                f"Failed to initialize endpoint group: {group_name}\n"
+                f"{exception_to_string(e)}"
+            )
 
 
 def register_api_endpoint(

@@ -11,6 +11,14 @@ under the server prefix. No Python endpoint is needed.
 authentication method and load five orders into pandas. Run the notebook
 in `APIs/client.ipynb` from your example project.
 
+## Watch a daily job resume
+
+Open [Daily positions](../../DailyData/positions). Positions arrive at 03:00,
+prices at 04:00 and valuations at 05:00 New York time. Restart at 07:00 and
+look for **Warm cache**. The earlier process already did the work. Quotes
+refresh separately every five minutes. Reload the page to see the latest.
+The [opening prices page](../../LiveData/opening) shows a simpler single-file cache.
+
 ## Render Markdown from Python
 
 Open the [Markdown example](../../Layout/Markdown_Endpoint) and expand

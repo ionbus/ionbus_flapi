@@ -979,6 +979,50 @@ Choose unique local names without dots across the three methods.
 Stopped names remain reserved in the process-wide ThreadManager.
 See [LiveData](examples/LiveData/endpoints.py) for periodic publishers.
 
+## Data initialization
+
+Pass a zero-argument function as `initialize_data=` to
+`register_endpoint_group`. Flapi registers routes once, then calls the
+function synchronously before returning from registration. Disabled groups
+skip both calls. For groups using this option, an exception in either startup
+step propagates so the server cannot silently start with missing data.
+
+```python
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from ionbus_flapi import register_endpoint_group
+
+zone = ZoneInfo("America/New_York")
+
+def initialize_data():
+    load_and_publish_positions()  # Your application code
+    now = datetime.now(zone)
+    five = now.replace(hour=5, minute=0, second=0, microsecond=0)
+    return five if now < five else five + timedelta(days=1)
+
+register_endpoint_group(initialize, "Equities", initialize_data=initialize_data)
+```
+
+| Return value | What Flapi does |
+| --- | --- |
+| `None` | Stop scheduling. A first return of `None` creates no timer. |
+| A future datetime | Call the same function once at that time. |
+| Now or a past datetime | Queue the next call immediately in the background. |
+
+Each return schedules at most one successor on the dedicated
+`Equities.initialize_data` queue. Use a different local name for your own
+workers. Calls for one group cannot overlap. Different groups can refresh
+concurrently. The first datetime establishes whether the queue expects
+aware or naive datetimes. Keep that choice consistent. A shutdown request
+cancels pending work and prevents an active callback from rearming.
+
+Choose when to retry in your application. An uncaught background error is
+logged and stops this callback chain. If you have usable data, keep it and
+return a future retry time. Repeatedly returning an overdue timestamp will
+run continuously. See the [daily example](examples/README.md#daily-positions)
+for a single immediate catch-up, retry delays and atomic file replacement.
+
 ## Server Shutdown
 
 Run `ionbus_flapi.serve()` on the main thread. Flask (Waitress), FastAPI

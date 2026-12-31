@@ -6,7 +6,9 @@ import socket
 import subprocess
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
+from threading import Event
 
 import pytest
 import requests
@@ -44,6 +46,20 @@ def run_server():
         )
         workers.scheduler("scheduler").call_later(3600, record, "unexpected")
 
+    started = Event()
+    first = True
+
+    def initialize_data():
+        nonlocal first
+        if started.is_set():
+            raise AssertionError("Refresh rearmed during shutdown")
+        if not first:
+            started.set()
+            assert flapi.get_shutdown_event().wait(15)
+            record("refresh")
+        first = False
+        return datetime(2001, 1, 1)
+
     def cleanup():
         assert ThreadManager.is_shutting_down()
         record("cleanup")
@@ -54,11 +70,16 @@ def run_server():
 
     if os.environ["BACKEND"] == "robyn":
         flapi.get_flapi().app.startup_handler(lambda: Path("startup").touch())
-    flapi.register_endpoint_group(setup, "TestModule")
+    flapi.register_endpoint_group(
+        setup, "TestModule", initialize_data=initialize_data
+    )
+    assert started.wait(3)
     flapi.register_shutdown_callback(cleanup)
     flapi.register_shutdown_callback(lambda: record("last"))
     flapi.serve()
     assert ThreadManager.get("TestModule.scheduler").join(0)
+    timer = ThreadManager.get("TestModule.initialize_data")
+    assert timer.join(0) and not timer.pending() and not timer.status.failures
     record("returned")
 
 
@@ -137,7 +158,13 @@ def test_shutdown(tmp_path, backend, trigger):
             trigger_shutdown(proc, url, trigger, events)
             assert proc.wait(timeout=6) == 0
             lines = events.read_text().splitlines()
-            assert sorted(lines) == ["cleanup", "last", "returned", "worker"]
+            assert sorted(lines) == [
+                "cleanup",
+                "last",
+                "refresh",
+                "returned",
+                "worker",
+            ]
             assert lines[-1] == "returned"
             assert lines.index("cleanup") < lines.index("last")
         finally:

@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from ionbus_utils.threading_utils import (
     BackgroundThread,
     ManagedTask,
     ManagedThread,
+    SchedulerClosed,
     ThreadManager,
     TimerScheduler,
 )
@@ -85,3 +87,55 @@ def module_workers() -> ModuleWorkers:
             "Call module_workers() during endpoint group initialization"
         )
     return workers
+
+
+@contextmanager
+def _module_context(group: str) -> Iterator[None]:
+    token = _initializing_group.set(group)
+    try:
+        yield
+    finally:
+        _initializing_group.reset(token)
+
+
+def _start_data(
+    group: str, initialize_data: Callable[[], datetime | None]
+) -> None:
+    """Run startup inline. Only a requested successor needs a worker."""
+    first = initialize_data()
+    if first is None:
+        return
+    if not isinstance(first, datetime):
+        raise TypeError(
+            f"{group}.initialize_data must return a datetime or None"
+        )
+
+    timer = module_workers().scheduler("initialize_data")
+
+    def refresh() -> None:
+        with _module_context(group):
+            try:
+                following = initialize_data()
+                if following is None:
+                    timer.stop_after_current()
+                else:
+                    schedule(following)
+            except (Exception, SystemExit):
+                # The timer records and logs the failure. No successor exists.
+                timer.stop()
+                raise
+
+    def schedule(when: datetime) -> None:
+        try:
+            timer.call_at(when, refresh)
+        except SchedulerClosed:
+            # A shutdown or module stop can race a returning callback.
+            return
+
+    try:
+        schedule(first)
+    except Exception:
+        timer.stop()
+        timer.join()
+        ThreadManager.unregister(timer.name)
+        raise

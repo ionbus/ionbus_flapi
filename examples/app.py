@@ -29,6 +29,7 @@ def register_examples() -> None:
     # import endpoint modules here ##
     #################################
     import APIs.endpoints
+    import DailyData.endpoints
     import Forms.endpoints
     import Grids.endpoints
     import Layout.endpoints
@@ -42,6 +43,12 @@ def register_examples() -> None:
         APIs.endpoints.initialize,
         APIs.endpoints.MODULE_NAME,
         APIs.endpoints.HTML_DESCRIPTION,
+    )
+    register_endpoint_group(
+        DailyData.endpoints.initialize,
+        DailyData.endpoints.MODULE_NAME,
+        DailyData.endpoints.HTML_DESCRIPTION,
+        initialize_data=DailyData.endpoints.initialize_data,
     )
     if get_flapi().supports_dash:
         import Dash.endpoints

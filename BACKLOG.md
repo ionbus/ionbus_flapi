@@ -21,7 +21,7 @@ provisional.
 | FL-004 | Medium | Generate large Excel exports in a background job. Verify download authorization, progress reporting and cleanup of expired files. | [Server-side pagination](ROADMAP.md#9-server-side-pagination). Reuse the authorized query and background jobs. |
 | FL-005 | Medium | Explore richer paging controls, multi-column sorting and text filters. Keep the displayed query and exported results consistent. | Steps 7–9 review. Depends on the page endpoint supporting the same query. |
 | FL-006 | Medium | Define how to page through a changing dataset without skipped or duplicate rows. Demonstrate how a client handles an expired revision. | Steps 7–9 review. Needs a mutable sample dataset. |
-| FL-007 | [Step 17](ROADMAP.md#flapi-15-development-order) | Add a startup cache example with five-minute refreshes and daily rollover. Verify that slow work cannot block unrelated callbacks. | [Background jobs](ROADMAP.md#8-background-jobs). Uses the timers released in ionbus_utils 1.6. |
+| FL-007 | [Step 17](ROADMAP.md#flapi-15-development-order) · in review | Add a startup cache example with five-minute refreshes and daily rollover. Verify that slow work cannot block unrelated callbacks. | [Background jobs](ROADMAP.md#8-background-jobs). Uses the timers released in ionbus_utils 1.6. |
 
 ## Reliability and compatibility
 

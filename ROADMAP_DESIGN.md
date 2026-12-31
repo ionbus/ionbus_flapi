@@ -339,8 +339,10 @@ independently of the user job API.
    date and any load error. Demonstrate a cold start, a warm restart
    and a restart on the next business day.
 
-**Deferred.** Revisit automatic five-minute refreshes and daily rollover
-when `ionbus_utils` provides a callback scheduler. E7 can proceed independently.
+The [daily positions example](examples/README.md#daily-positions) adds
+a five-minute worker and a separate daily scheduler using ionbus-utils 1.6.
+The framework schedules the returned datetime. The group owns validation,
+business dates, retries and atomic cache publication.
 
 ### E7 and F3 — user-submitted report
 
