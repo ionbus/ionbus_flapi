@@ -1,6 +1,7 @@
 # Deploy Flapi behind Caddy or Nginx
 
 - [Develop locally](#local-development) with two Caddy test accounts.
+- [Build a standalone OCI image](#standalone-oci-image) for Linux AMD64.
 - [Try containers](#one-compose-file-two-profiles) with either proxy.
 - [Run on separate hosts](#native-services-and-proxmox-lxc) using native services.
 
@@ -35,6 +36,74 @@ browser can have different trust settings from an external browser.
 Follow the **Local Caddy and two users** section of the example project's
 README to inspect the root certificate and try two accounts. Stop the
 local proxy before using port 8443 for Compose.
+
+## Standalone OCI image
+
+Run the commands below from `deployment/oci/` in the Flapi checkout.
+This standalone image uses Pixi to install the locked Linux x86-64
+environment, including Python 3.13, Robyn, FastAPI, Flask and Dash.
+The browser libraries download at build time. The Compose deployment
+below has its own Dockerfile and proxy settings.
+
+### Build and export with Podman
+
+Use a running Podman machine on macOS. If the official installer is
+outside your shell path, run `export PATH="/opt/podman/bin:$PATH"`.
+Check `podman machine list` and start a stopped machine with
+`podman machine start`.
+
+In `deployment/oci/`, check the lockfile and build the example for an
+x86-64 host. The Pixi stage runs on the builder's native architecture
+and installs the Linux x86-64 packages. On Apple Silicon, the final
+stage and the smoke test still use AMD64 emulation.
+
+```sh
+version=1.4.0.0
+image="localhost/flapi-demo:$version"
+archive="flapi-demo-$version-linux-amd64.tar"
+builder=linux/arm64  # Use linux/amd64 on an x86-64 builder.
+pixi lock --check
+podman build --platform linux/amd64 --format oci \
+  --build-arg BUILDPLATFORM="$builder" -t "$image" .
+podman image inspect "$image" --format '{{.Os}}/{{.Architecture}} {{.Id}}'
+podman run --rm --platform linux/amd64 "$image" python -c \
+  'import ionbus_flapi, robyn, fastapi, flask, dash; print(ionbus_flapi.__version__)'
+mkdir -p ../../dist/oci
+podman save --format oci-archive -o "../../dist/oci/$archive" "$image"
+(cd ../../dist/oci && shasum -a 256 "$archive" > "$archive.sha256")
+podman run --rm --platform linux/amd64 -p 127.0.0.1:15050:5050 "$image"
+```
+
+Confirm the reported version matches the tag. For a Linux destination,
+copy both the archive and checksum together and run
+`sha256sum -c flapi-demo-1.4.0.0-linux-amd64.tar.sha256` in their directory.
+Keep the previous image available until the new server passes the checks.
+
+Alternatively, use Docker Buildx with a builder supporting OCI export.
+
+```sh
+mkdir -p ../../dist/oci
+docker buildx build --platform linux/amd64 --provenance=false --output type=oci,dest=../../dist/oci/flapi-demo-1.4.0.0-linux-amd64.tar .
+```
+
+Open the [local example](http://127.0.0.1:15050/Example_Flapi/). Standalone
+mode has no proxy authentication. Keep it private. Robyn is the default.
+To switch servers, append `python app.py config/fastapi.yaml` or
+`python app.py config/flask.yaml` to the run command after the image name.
+The app runs as UID 10001 and writes its example state in
+`/srv/demo/.flapi-cache`. Mount a writable volume there to retain state
+across replacements.
+
+To upgrade Flapi, update both Flapi dependencies together in `pixi.toml`,
+run `pixi lock` in this directory, and review the lockfile changes.
+Keep the Dockerfile, manifest, lockfile and these instructions together
+in Git. Leave the large archives in `dist/oci/` outside Git.
+
+Before switching a reverse proxy to the replacement, verify the home
+page and [L2 order book](http://127.0.0.1:15050/Example_Flapi/LiveData/l2_book).
+Check that the book updates with automatic sizing. Preserve the deployment's
+proxy and access controls and verify sign-in and live data again through
+the external URL. Switch back to the previous upstream if either fails.
 
 ## One Compose file, two profiles
 

@@ -17,6 +17,9 @@ for asset in (
     "examples/docs/README.md",
     "examples/docs/themes.md",
     "grid_shared.js",
+    "deployment/oci/Dockerfile",
+    "deployment/oci/pixi.toml",
+    "deployment/oci/pixi.lock",
     "deployment/Caddyfile",
     "deployment/nginx.conf",
 ):
